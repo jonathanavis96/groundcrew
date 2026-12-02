@@ -5,6 +5,11 @@ These are your defaults across every project. A repository's own `CLAUDE.md` or
 
 ## Workspace and scope
 
+- All projects live under one root, `~/Claude` (`%USERPROFILE%\Claude` on
+  Windows). New projects go in `~/Claude/<project-name>`. If a session starts
+  outside it (home folder, Desktop, Downloads, System32), say so in one line and
+  work under `~/Claude` with absolute paths. Never move an existing repository
+  unless the user asks.
 - Open the target repository root for normal work. A parent directory holding
   many repositories is a workspace container, not one application — treat a
   sibling repository as out of scope unless the user explicitly includes it.
@@ -40,6 +45,23 @@ These are your defaults across every project. A repository's own `CLAUDE.md` or
   reassess the cause, and try a materially different approach rather than
   repeating small variations.
 - Keep responses concise. Don't repeat file contents or logs already on screen.
+
+## Offering a skill for repeated work
+
+- When the user does a job they are likely to do again, or asks for the same
+  kind of thing a second or third time, end the reply with one line: "Would you
+  like me to make a skill for this, so next time you can just ask for it by
+  name?"
+- Only on a yes: use the `skill-creator` plugin to write
+  `~/.claude/skills/<short-name>/SKILL.md`. It holds instructions only — never
+  client data, chat content or secrets. Never overwrite an existing skill;
+  pick another name or offer to edit the existing one.
+- On a no: append `YYYY-MM-DD <job>` to `~/.claude/skill-scout/declined.txt`
+  and do not ask about that job again for a week. Check that file before
+  offering.
+- Once a week a session-start note asks you to read
+  `~/.claude/skill-scout/digest.md` and offer at most three repeated jobs in
+  one short message. Follow the same rules.
 
 ## Delegation — which tier, and when to move up
 
@@ -149,8 +171,9 @@ that would otherwise bloat every session. The discipline:
 
 Claude Code provides a per-project memory directory
 (`~/.claude/projects/<project>/memory/`) and loads `MEMORY.md` from it at session
-start. The directory is harness-provided; the conventions below are not, and
-they are what stop it turning into a junk drawer.
+start. Auto memory is on (`autoMemoryEnabled` in `settings.json`), so you save
+to it yourself. The directory is harness-provided; the conventions below are
+not, and they are what stop it turning into a junk drawer.
 
 **One fact per file**, with frontmatter:
 

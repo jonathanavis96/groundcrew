@@ -25,6 +25,11 @@ by the module at all — it prints the keys for you to merge.
 | `settings-additions.json` | Keys to **merge** into your `settings.json`, with the reasoning for each. |
 | `hooks/webfetch-guard.py` | Rewrites `WebFetch` prompts into extraction-only requests, so figures come back verbatim and *your* model does the reasoning. |
 | `hooks/session-context.py` | Injects a markdown file as session context. Replaces the usual `jq` one-liner, so the same hook works on Windows. |
+| `hooks/workspace-root.py` | `SessionStart` (startup). If a session opened outside `~/Claude` (home folder, `/`, Desktop, Downloads, System32), tells Claude to say so in one line and work under `~/Claude`. Silent inside it; one gentle line at most for a git repo opened elsewhere on purpose. |
+| `hooks/weekly-offers.py` | `SessionStart` (startup), once per week: asks Claude to offer at most three repeated jobs as skills (from the skill-scout digest), and to point at this week's usage report. State in `skill-scout/state.json`. Re-runs a stale sweep itself, so a missed schedule does not matter. |
+| `skill-scout/skill_scout.py` | Monday 08:00 sweep, stdlib only, no model call: the first line of each prompt you typed in the last 7 days (≤120 chars, ≤60 lines) plus your installed skills and plugins, written to `skill-scout/digest.md`. Nothing leaves the machine; nothing is written to `skills/` without your yes. |
+| `usage-review/weekly.sh` | Monday 08:30: runs [claude-code-friction-audit](https://github.com/jonathanavis96/claude-code-friction-audit) (pinned to `30c94cd`, cloned into `tools/`) over your transcripts into `~/Claude/usage-review/`, then `summarize.py` writes `latest.md`, a plain-English page of under 15 lines linking the HTML report. |
+| `workspace/` | Seeded into `~/Claude` once: a `CLAUDE.md` that imports an `AGENTS.md` describing the folder as a container of independent projects. An existing file there is never replaced. |
 | `hooks/caveman-autostart.sh` / `.ps1` | Opt-in. Auto-loads the `caveman` reply style at session start. Two twins so it is never a silent no-op. |
 | `cache-guard/` | Deterministic session handoff + a guard that stops you re-warming a huge stale context after the prompt cache goes cold. Python stdlib only, no network calls. |
 | `skills/caveman/` | Opt-in. A compressed reply style. |
@@ -32,7 +37,41 @@ by the module at all — it prints the keys for you to merge.
 | `skills/ship-to-main/` | Opt-in. Branch → commit → PR → review gate → merge. **Inert until `RULES.md` is filled in** — the gate is a named slot, not a named tool. |
 | `vault/` | Optional Obsidian tier: MCP config template, starter agent rules, the baseline-aware linter and its `Stop` gate, and the wikilink/memory guards. `vault/wsl/` holds the WSL2 → Windows Obsidian bridge (wrapper + TCP forwarder); the plugin must bind `0.0.0.0` and the firewall must allow 27124, as the wrapper's header explains. |
 
+## Plugins
+
+Eleven plugins from the official `claude-plugins-official` marketplace:
+`claude-md-management`, `code-review`, `code-simplifier`, `commit-commands`,
+`context7`, `feature-dev`, `frontend-design`, `security-guidance`,
+`session-report`, `skill-creator`, `superpowers`. `skill-creator` is what Claude
+uses to write a skill when you say yes to one.
+
+## Weekly jobs and the `~/Claude` root
+
+- **Schedule.** Linux and WSL: one crontab block between
+  `# >>> groundcrew weekly >>>` markers, replaced (never duplicated) on re-run.
+  macOS: LaunchAgents `com.groundcrew.skill-scout` and
+  `com.groundcrew.usage-review` in `~/Library/LaunchAgents`. Native Windows:
+  two Scheduled Tasks with "run as soon as possible after a missed start"
+  (see the main README). WSL only runs cron while the distro is up and the
+  cron service is started (`sudo service cron start`); the session hook
+  catches up a missed skill sweep either way.
+- **Skill offers.** Claude offers a skill at the end of a reply when a job
+  looks repeatable, and once a week from the digest. Nothing is written until
+  you say yes. A no is recorded in `skill-scout/declined.txt` for a week.
+- **Usage review.** Your first session on or after Monday morning tells you in
+  one line that `~/Claude/usage-review/latest.md` is ready and offers to go
+  through it.
+- **Starting folder.** The terminal: a `claude()` shell function (marker block
+  in `~/.bashrc`, and `~/.zshrc` on macOS) starts Claude in `~/Claude` when you
+  run it from your home folder. The desktop app has no setting for a default
+  local folder; pick `~/Claude` with the project folder control, or save it as
+  a local environment in the environment selector.
+
 ## Things worth knowing before you install
+
+- **Auto memory is turned on** (`autoMemoryEnabled: true`). It is already the
+  Claude Code default; the key keeps it on across all your projects. Set it to
+  `false`, or use the `/memory` toggle, to turn it off.
 
 - **`autoCompactWindow` is set to 300000 tokens**, which compacts noticeably
   earlier than the model default. That is a deliberate cost trade, explained in

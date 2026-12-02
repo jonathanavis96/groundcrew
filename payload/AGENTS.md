@@ -64,3 +64,27 @@ no one is watching.
   assumption you made, so it's easy to correct if wrong.
 - Don't block on questions you could reasonably resolve yourself by reading
   the existing code, tests, or documentation.
+
+## Native Windows (no WSL)
+
+`install.sh` does not run on native Windows. When setting up a native Windows
+machine, do each claude-kit step by hand in PowerShell, following "Native
+Windows (no WSL)" in the repository `README.md`. The rules that differ from
+Linux and macOS:
+
+- Paths live under `%USERPROFILE%` (`$env:USERPROFILE`): `.claude\` for
+  configuration, `Claude\` as the root folder for every project.
+- Hook commands call `python` or `py -3`, whichever exists, never `python3`,
+  and use absolute paths with forward slashes
+  (`C:/Users/<name>/.claude/hooks/...`).
+- Back up any file before replacing it (`<name>.bak-<yyyyMMdd-HHmmss>`), and
+  never replace an existing `settings.json`, `Claude\CLAUDE.md` or
+  `Claude\AGENTS.md`: merge or leave them.
+- The Monday jobs (skill-scout at 08:00, usage review at 08:30) are Windows
+  Scheduled Tasks created with `-StartWhenAvailable` ("run as soon as possible
+  after a missed start") and `-Force`, so a re-run replaces rather than
+  duplicates them.
+- New chats start in `%USERPROFILE%\Claude` through the Windows Terminal
+  profile's starting directory and a `claude` function in the PowerShell
+  `$PROFILE`, added once between marker comments. Do not edit the desktop
+  app's internal files; it has no supported default-folder setting.
