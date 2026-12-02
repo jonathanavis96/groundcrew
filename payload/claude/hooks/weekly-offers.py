@@ -28,9 +28,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-DIGEST_MAX_AGE = dt.timedelta(days=7)
-
-
 def claude_dir() -> Path:
     return Path(os.environ.get("GROUNDCREW_CLAUDE_DIR") or Path.home() / ".claude")
 
@@ -81,8 +78,11 @@ def mtime(path: Path) -> dt.datetime | None:
 
 
 def refresh_digest(base: Path, digest: Path, current: dt.datetime) -> None:
+    # A digest from before this ISO week started belongs to last week's cycle,
+    # even when it is under 7 days old (a Monday session before the 08:00
+    # sweep), so rebuild it rather than spend this week's offer on stale data.
     written = mtime(digest)
-    if written is not None and current - written < DIGEST_MAX_AGE:
+    if written is not None and written >= week_start(current):
         return
     script = base / "skill-scout" / "skill_scout.py"
     if not script.is_file():

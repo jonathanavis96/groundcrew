@@ -162,6 +162,25 @@ _digest() {
   [[ "$output" == *"Weekly skill check"* ]]
 }
 
+@test "weekly-offers rebuilds a digest from last week's cycle before using this week's offer" {
+  mkdir -p "$GROUNDCREW_CLAUDE_DIR/skill-scout" "$GROUNDCREW_CLAUDE_DIR/projects/p"
+  cp "$SCOUT" "$GROUNDCREW_CLAUDE_DIR/skill-scout/skill_scout.py"
+  # Last Monday's sweep found nothing; it is under 7 days old but from the previous week.
+  printf '# digest\n(no prompts in this window)\n' > "$GROUNDCREW_CLAUDE_DIR/skill-scout/digest.md"
+  # Pin "now" to 07:00 this Monday, before the 08:00 sweep; the digest is
+  # last Monday's 08:00 run, 6 days 23 hours old.
+  local monday
+  monday="$(date -d "$(date +%F) -$(( $(date +%u) - 1 )) days" +%F)"
+  export GROUNDCREW_NOW="${monday}T07:00:00"
+  touch -d "$(date -d "$monday -7 days" +%F) 08:00" "$GROUNDCREW_CLAUDE_DIR/skill-scout/digest.md"
+  printf '{"type":"user","timestamp":"%s","message":{"content":"tidy the invoices folder"}}\n' \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$GROUNDCREW_CLAUDE_DIR/projects/p/s.jsonl"
+  run _session_start weekly-offers.py "$HOME/Claude"
+  [ "$status" -eq 0 ]
+  grep -q 'tidy the invoices folder' "$GROUNDCREW_CLAUDE_DIR/skill-scout/digest.md"
+  [[ "$output" == *"Weekly skill check"* ]]
+}
+
 @test "weekly-offers says nothing about an empty week" {
   mkdir -p "$GROUNDCREW_CLAUDE_DIR/skill-scout"
   printf '## Prompts\n(no prompts in this window)\n' > "$GROUNDCREW_CLAUDE_DIR/skill-scout/digest.md"
