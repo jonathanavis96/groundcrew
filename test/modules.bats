@@ -201,6 +201,15 @@ EOF
   done
 }
 
+@test "claude-kit::install installs exactly the eleven curated plugins, skill-creator in and Pocock out" {
+  export GROUNDCREW_CLAUDE_DIR="$BATS_TEST_TMPDIR/dotclaude"
+  run _ck
+  [ "$status" -eq 0 ]
+  grep -q 'claude plugin install skill-creator@claude-plugins-official -y' "$BATS_TEST_TMPDIR/calls.log"
+  ! grep -q 'mattpocock-skills' "$BATS_TEST_TMPDIR/calls.log"
+  [ "$(grep -c 'claude plugin install ' "$BATS_TEST_TMPDIR/calls.log")" -eq 11 ]
+}
+
 @test "claude-kit::install skips a plugin install when 'claude plugin list' already shows it installed" {
   export GROUNDCREW_CLAUDE_DIR="$BATS_TEST_TMPDIR/dotclaude"
   # A "claude" stub whose "plugin list" subcommand reports superpowers as

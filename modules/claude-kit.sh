@@ -57,6 +57,9 @@ _claude_kit__install_cli() {
 # against the general dev-workflow plugins (excluding per-language LSPs, chat
 # bridges and third-party SaaS connectors — context7 stays in as a
 # general-purpose docs lookup rather than a single-vendor integration).
+# skill-creator is Anthropic's own skill-authoring plugin; the working
+# agreements use it when the user says yes to turning a repeated job into a
+# skill (see payload/claude/CLAUDE.md, "Offering a skill for repeated work").
 _CLAUDE_KIT_PLUGINS=(
   claude-md-management
   code-review
@@ -65,9 +68,9 @@ _CLAUDE_KIT_PLUGINS=(
   context7
   feature-dev
   frontend-design
-  mattpocock-skills
   security-guidance
   session-report
+  skill-creator
   superpowers
 )
 

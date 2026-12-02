@@ -64,6 +64,16 @@ Add any of these after the core install with `bash install.sh --module <name>`:
 | `docker` | Container runtime | Run containerised apps, databases, and tools in isolation | Heavy; on macOS it's Docker Desktop (GUI + licensing), on Linux needs a re-login to use without `sudo` |
 | `media` | ffmpeg + rembg | Convert/transcode audio & video; one-command image background removal | rembg pulls a ~200 MB ML model on first use |
 
+## Upgrading an existing install
+
+Pull the repo and re-run `bash install.sh --module claude-kit` (delete
+`~/.groundcrew/state/optional-claude-kit` first so the module runs again).
+Every step skips work already done and backs up files it replaces.
+
+- **`mattpocock-skills` is no longer part of the plugin set** (`skill-creator`
+  replaced it). The installer never removes plugins, so if you have it and want
+  it gone: `claude plugin uninstall mattpocock-skills@claude-plugins-official`
+
 ---
 
 # For your coding agent
