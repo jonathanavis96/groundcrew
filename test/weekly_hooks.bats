@@ -188,6 +188,28 @@ _digest() {
   [[ "$output" != *"Weekly usage report"* ]]
 }
 
+@test "weekly-offers starts a missed usage review in the background, once a day" {
+  mkdir -p "$GROUNDCREW_CLAUDE_DIR/usage-review"
+  printf '#!/usr/bin/env bash\necho run >> "%s"\n' "$BATS_TEST_TMPDIR/ran" \
+    > "$GROUNDCREW_CLAUDE_DIR/usage-review/weekly.sh"
+  run _session_start weekly-offers.py "$HOME/Claude"
+  for _ in 1 2 3 4 5 6 7 8 9 10; do [ -f "$BATS_TEST_TMPDIR/ran" ] && break; sleep 0.2; done
+  [ "$(wc -l < "$BATS_TEST_TMPDIR/ran")" -eq 1 ]
+  run _session_start weekly-offers.py "$HOME/Claude"
+  sleep 0.5
+  [ "$(wc -l < "$BATS_TEST_TMPDIR/ran")" -eq 1 ]
+}
+
+@test "weekly-offers does not rerun the usage review when this week's report exists" {
+  mkdir -p "$GROUNDCREW_CLAUDE_DIR/usage-review" "$HOME/Claude/usage-review"
+  echo "# Usage review" > "$HOME/Claude/usage-review/latest.md"
+  printf '#!/usr/bin/env bash\necho run >> "%s"\n' "$BATS_TEST_TMPDIR/ran" \
+    > "$GROUNDCREW_CLAUDE_DIR/usage-review/weekly.sh"
+  run _session_start weekly-offers.py "$HOME/Claude"
+  sleep 0.5
+  [ ! -f "$BATS_TEST_TMPDIR/ran" ]
+}
+
 # --- usage-review summary ---------------------------------------------------------
 
 @test "usage-review summarize writes a short plain-English latest.md" {

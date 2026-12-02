@@ -54,7 +54,9 @@ uses to write a skill when you say yes to one.
   two Scheduled Tasks with "run as soon as possible after a missed start"
   (see the main README). WSL only runs cron while the distro is up and the
   cron service is started (`sudo service cron start`); the session hook
-  catches up a missed skill sweep either way.
+  catches up a missed skill sweep either way, and starts a missed usage
+  review in the background (at most once a day; the report is announced at
+  the next session start).
 - **Skill offers.** Claude offers a skill at the end of a reply when a job
   looks repeatable, and once a week from the digest. Nothing is written until
   you say yes. A no is recorded in `skill-scout/declined.txt` for a week.

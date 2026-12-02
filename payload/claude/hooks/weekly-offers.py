@@ -99,6 +99,38 @@ def refresh_digest(base: Path, digest: Path, current: dt.datetime) -> None:
         pass
 
 
+def catch_up_usage_review(base: Path, latest: Path, state: dict, current: dt.datetime) -> None:
+    """Start a missed Monday usage review in the background.
+
+    cron does not run jobs missed while the machine was off, so when this
+    week's latest.md is missing, start weekly.sh detached. Its report is then
+    announced at the next session start. At most one attempt a day. Windows
+    is left to its Scheduled Task, which catches up on its own.
+    """
+    if os.name == "nt":
+        return
+    written = mtime(latest)
+    if written is not None and written >= week_start(current):
+        return
+    today = current.date().isoformat()
+    if state.get("usage_catchup_day") == today:
+        return
+    script = base / "usage-review" / "weekly.sh"
+    if not script.is_file():
+        return
+    state["usage_catchup_day"] = today
+    try:
+        subprocess.Popen(
+            ["bash", str(script)],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+    except OSError:
+        pass
+
+
 def skill_offer(digest: Path, declined: Path) -> str:
     return (
         "Weekly skill check (once a week, from groundcrew). Read "
@@ -162,6 +194,8 @@ def main() -> int:
     ):
         parts.append(usage_notice(latest))
         state["usage_report_week"] = this_week
+    else:
+        catch_up_usage_review(base, latest, state, current)
 
     save_state(state_path, state)
     if not parts:
