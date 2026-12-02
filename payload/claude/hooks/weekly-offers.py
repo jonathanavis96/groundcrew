@@ -28,6 +28,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+try:
+    import fcntl
+except ImportError:  # native Windows: no flock; sessions there rarely start together
+    fcntl = None
+
 def claude_dir() -> Path:
     return Path(os.environ.get("GROUNDCREW_CLAUDE_DIR") or Path.home() / ".claude")
 
@@ -156,6 +161,29 @@ def usage_notice(latest: Path) -> str:
     )
 
 
+def take_state_lock(scout: Path):
+    """Hold an exclusive lock on the shared state for this hook run.
+
+    Returns the open lock file (kept open until exit), None when locking is
+    unavailable, or False when another session's hook holds it. Two sessions
+    starting together would otherwise both read the old state and both make
+    the weekly offer and launch the audit.
+    """
+    if fcntl is None:
+        return None
+    try:
+        scout.mkdir(parents=True, exist_ok=True)
+        fh = open(scout / "state.lock", "a")
+    except OSError:
+        return None
+    try:
+        fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        fh.close()
+        return False
+    return fh
+
+
 def main() -> int:
     try:
         payload = json.load(sys.stdin)
@@ -168,6 +196,10 @@ def main() -> int:
     scout = base / "skill-scout"
     digest = scout / "digest.md"
     state_path = scout / "state.json"
+    lock = take_state_lock(scout)
+    if lock is False:
+        # Another session is making this week's offer right now.
+        return 0
     current = now()
     this_week = week_key(current)
     state = load_state(state_path)

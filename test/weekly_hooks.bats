@@ -181,6 +181,20 @@ _digest() {
   [[ "$output" == *"Weekly skill check"* ]]
 }
 
+@test "weekly-offers stays silent while another session's hook holds the state lock" {
+  mkdir -p "$GROUNDCREW_CLAUDE_DIR/skill-scout"
+  printf '# digest\n- tidy the invoices folder (x3)\n' > "$GROUNDCREW_CLAUDE_DIR/skill-scout/digest.md"
+  exec 9>"$GROUNDCREW_CLAUDE_DIR/skill-scout/state.lock"
+  flock -n 9
+  run _session_start weekly-offers.py "$HOME/Claude"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  flock -u 9
+  exec 9>&-
+  run _session_start weekly-offers.py "$HOME/Claude"
+  [[ "$output" == *"Weekly skill check"* ]]
+}
+
 @test "weekly-offers says nothing about an empty week" {
   mkdir -p "$GROUNDCREW_CLAUDE_DIR/skill-scout"
   printf '## Prompts\n(no prompts in this window)\n' > "$GROUNDCREW_CLAUDE_DIR/skill-scout/digest.md"
