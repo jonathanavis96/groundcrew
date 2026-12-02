@@ -26,6 +26,10 @@ _claude_kit__do() {
   _claude_kit__install_cli || return 1
   _claude_kit__install_plugins || return 1
   _claude_kit__install_base "$payload_dir" "$dest" || return 1
+  _claude_kit__install_workspace "$payload_dir" || return 1
+  _claude_kit__install_usage_review "$dest" || return 1
+  _claude_kit__schedule_weekly "$dest" || return 1
+  _claude_kit__wire_claude_shell || return 1
   _claude_kit__install_optional "$payload_dir" "$dest" || return 1
   _claude_kit__install_vault "$payload_dir" "$dest" || return 1
   _claude_kit__settings_notice "$payload_dir" "$dest" || return 1
@@ -109,12 +113,14 @@ _claude_kit__install_plugins() {
 }
 
 # Base tier: agents, working agreements, the on-demand template, the WebFetch
-# guard, the session-context emitter, and cache-guard.
+# guard, the session-context emitter, the weekly-offers and workspace-root
+# SessionStart hooks, the skill-scout sweep, the usage-review wrapper, and
+# cache-guard.
 _claude_kit__install_base() {
   local payload_dir="$1" dest="$2" f
 
   mkdir -p "$dest/agents" "$dest/references" "$dest/hooks" \
-    "$dest/cache-guard/scripts" || return 1
+    "$dest/cache-guard/scripts" "$dest/skill-scout" "$dest/usage-review" || return 1
 
   for f in "$payload_dir"/agents/*.md; do
     _claude_kit__copy "$f" "$dest/agents/$(basename "$f")" || return 1
@@ -125,9 +131,17 @@ _claude_kit__install_base() {
   _claude_kit__copy "$payload_dir/references/on-demand.md" \
     "$dest/references/on-demand.md" || return 1
 
-  for f in webfetch-guard.py session-context.py; do
+  for f in webfetch-guard.py session-context.py weekly-offers.py workspace-root.py; do
     _claude_kit__copy "$payload_dir/hooks/$f" "$dest/hooks/$f" || return 1
   done
+
+  _claude_kit__copy "$payload_dir/skill-scout/skill_scout.py" \
+    "$dest/skill-scout/skill_scout.py" || return 1
+  for f in weekly.sh summarize.py; do
+    _claude_kit__copy "$payload_dir/usage-review/$f" "$dest/usage-review/$f" || return 1
+  done
+  chmod +x "$dest/skill-scout/skill_scout.py" "$dest/usage-review/weekly.sh" \
+    "$dest/usage-review/summarize.py" || return 1
 
   _claude_kit__copy "$payload_dir/cache-guard/scripts/ccg.py" \
     "$dest/cache-guard/scripts/ccg.py" || return 1
@@ -140,6 +154,192 @@ _claude_kit__install_base() {
   else
     log::info "cache-guard/config.json exists, leaving your settings alone"
   fi
+}
+
+# The one root folder every project lives under: ~/Claude. Its CLAUDE.md
+# imports an AGENTS.md describing it as a container of independent projects.
+# Both are seeded once and never replaced: a user who has edited either keeps
+# their version (an identical file is a silent no-op).
+_claude_kit__install_workspace() {
+  local payload_dir="$1" ws f
+  ws="${GROUNDCREW_WORKSPACE_DIR:-$HOME/Claude}"
+  mkdir -p "$ws" || return 1
+  for f in CLAUDE.md AGENTS.md; do
+    if [[ -e "$ws/$f" || -L "$ws/$f" ]]; then
+      if cmp -s "$payload_dir/workspace/$f" "$ws/$f"; then
+        log::info "unchanged $ws/$f"
+      else
+        log::info "$ws/$f exists, leaving yours alone"
+      fi
+      continue
+    fi
+    cp "$payload_dir/workspace/$f" "$ws/$f" || return 1
+    log::ok "wrote $ws/$f"
+  done
+}
+
+# Monday usage review: fetch claude-code-friction-audit at its pinned commit
+# (weekly.sh owns the URL, the pin and the idempotence check). Needs the
+# network once; a failed fetch is a warning, not a failed install, because
+# weekly.sh retries the same fetch every Monday before it runs the audit.
+_claude_kit__install_usage_review() {
+  local dest="$1"
+  if ! guard::has_cmd git; then
+    log::warn "git not found — the Monday usage review will fetch its tool on first run"
+    return 0
+  fi
+  if GROUNDCREW_CLAUDE_DIR="$dest" bash "$dest/usage-review/weekly.sh" --install-only; then
+    log::ok "friction audit ready in $dest/tools/claude-code-friction-audit"
+  else
+    log::warn "could not fetch the friction audit now — weekly.sh retries on Monday"
+  fi
+}
+
+_claude_kit__os() {
+  if declare -F os::detect >/dev/null; then
+    os::detect
+    return 0
+  fi
+  case "${GROUNDCREW_OS:-$(uname -s)}" in
+    macos|Darwin) printf 'macos\n' ;;
+    linux|Linux)  printf 'linux\n' ;;
+    *)            printf 'unknown\n' ;;
+  esac
+}
+
+_CLAUDE_KIT_CRON_BEGIN='# >>> groundcrew weekly >>>'
+_CLAUDE_KIT_CRON_END='# <<< groundcrew weekly <<<'
+
+# Schedule the two Monday jobs: the skill-scout sweep at 08:00 and the usage
+# review at 08:30, local time. Linux and WSL get a crontab block between
+# marker comments (replaced on every run, never duplicated); macOS gets two
+# LaunchAgents, which launchd also runs on wake if the Mac slept through the
+# slot. A schedule that cannot be installed is a warning: weekly-offers.py
+# re-runs a stale skill-scout sweep itself at session start.
+_claude_kit__schedule_weekly() {
+  local dest="$1" py ws
+  py="$(command -v python3 || printf 'python3')"
+  ws="${GROUNDCREW_WORKSPACE_DIR:-$HOME/Claude}"
+  case "$(_claude_kit__os)" in
+    macos) _claude_kit__schedule_launchd "$dest" "$py" "$ws" ;;
+    *)     _claude_kit__schedule_cron "$dest" "$py" "$ws" ;;
+  esac
+}
+
+_claude_kit__cron_block() {
+  local dest="$1" py="$2" ws="$3" env
+  env="GROUNDCREW_CLAUDE_DIR=\"$dest\" GROUNDCREW_WORKSPACE_DIR=\"$ws\" PYTHON=\"$py\""
+  printf '%s\n' \
+    "$_CLAUDE_KIT_CRON_BEGIN" \
+    "0 8 * * 1 $env \"$py\" \"$dest/skill-scout/skill_scout.py\" >/dev/null 2>&1" \
+    "30 8 * * 1 $env /bin/bash \"$dest/usage-review/weekly.sh\" >\"$dest/usage-review/last-run.log\" 2>&1" \
+    "$_CLAUDE_KIT_CRON_END"
+}
+
+_claude_kit__schedule_cron() {
+  local dest="$1" py="$2" ws="$3" current kept block
+  if ! guard::has_cmd crontab; then
+    log::warn "crontab not found — skipping the Monday schedule (install cron to enable it)"
+    return 0
+  fi
+  current="$(crontab -l 2>/dev/null || true)"
+  # Everything outside our marker block survives untouched.
+  kept="$(printf '%s\n' "$current" | awk -v b="$_CLAUDE_KIT_CRON_BEGIN" -v e="$_CLAUDE_KIT_CRON_END" '
+    $0 == b { skip = 1; next }
+    $0 == e { skip = 0; next }
+    !skip { print }')"
+  block="$(_claude_kit__cron_block "$dest" "$py" "$ws")"
+  if [[ -n "${kept//[[:space:]]/}" ]]; then
+    printf '%s\n%s\n' "$kept" "$block" | crontab - || return 1
+  else
+    printf '%s\n' "$block" | crontab - || return 1
+  fi
+  log::ok "scheduled the Monday skill-scout (08:00) and usage review (08:30) in your crontab"
+  if declare -F detect::is_wsl >/dev/null && detect::is_wsl; then
+    log::info "WSL: cron only runs while the distro is up; the session hook catches up a missed sweep"
+  fi
+}
+
+_claude_kit__launchd_plist() {
+  local label="$1" minute="$2" dest="$3" py="$4" ws="$5"; shift 5
+  local arg
+  printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' \
+    '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
+    '<plist version="1.0">' '<dict>' \
+    "  <key>Label</key><string>$label</string>" \
+    '  <key>ProgramArguments</key>' '  <array>'
+  for arg in "$@"; do printf '    <string>%s</string>\n' "$arg"; done
+  printf '%s\n' '  </array>' \
+    '  <key>EnvironmentVariables</key>' '  <dict>' \
+    "    <key>GROUNDCREW_CLAUDE_DIR</key><string>$dest</string>" \
+    "    <key>GROUNDCREW_WORKSPACE_DIR</key><string>$ws</string>" \
+    "    <key>PYTHON</key><string>$py</string>" \
+    '    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>' \
+    '  </dict>' \
+    '  <key>StartCalendarInterval</key>' \
+    "  <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>8</integer><key>Minute</key><integer>$minute</integer></dict>" \
+    "  <key>StandardOutPath</key><string>$dest/usage-review/$label.log</string>" \
+    "  <key>StandardErrorPath</key><string>$dest/usage-review/$label.log</string>" \
+    '</dict>' '</plist>'
+}
+
+_claude_kit__schedule_launchd() {
+  local dest="$1" py="$2" ws="$3" agents tmp label plist uid
+  agents="${GROUNDCREW_LAUNCHAGENTS_DIR:-$HOME/Library/LaunchAgents}"
+  mkdir -p "$agents" || return 1
+  uid="$(id -u)"
+  tmp="$(mktemp -d)" || return 1
+  _claude_kit__launchd_plist com.groundcrew.skill-scout 0 "$dest" "$py" "$ws" \
+    "$py" "$dest/skill-scout/skill_scout.py" > "$tmp/com.groundcrew.skill-scout.plist"
+  _claude_kit__launchd_plist com.groundcrew.usage-review 30 "$dest" "$py" "$ws" \
+    /bin/bash "$dest/usage-review/weekly.sh" > "$tmp/com.groundcrew.usage-review.plist"
+  for label in com.groundcrew.skill-scout com.groundcrew.usage-review; do
+    plist="$agents/$label.plist"
+    _claude_kit__copy "$tmp/$label.plist" "$plist" || { rm -rf "$tmp"; return 1; }
+    if guard::has_cmd launchctl; then
+      # bootout fails harmlessly when the agent is not loaded yet.
+      launchctl bootout "gui/$uid" "$plist" >/dev/null 2>&1 || true
+      launchctl bootstrap "gui/$uid" "$plist" || log::warn "launchctl could not load $label"
+    fi
+  done
+  rm -rf "$tmp"
+  log::ok "scheduled the Monday skill-scout (08:00) and usage review (08:30) as LaunchAgents"
+}
+
+_CLAUDE_KIT_SHELL_BEGIN='# >>> groundcrew claude workspace >>>'
+_CLAUDE_KIT_SHELL_END='# <<< groundcrew claude workspace <<<'
+
+# `claude` typed in the home folder starts in ~/Claude instead, so a new
+# terminal chat lands in the workspace root. Anywhere else it is untouched.
+# Added once per rc file, inside a marker block (same shape as core/path.sh).
+_claude_kit__wire_claude_shell() {
+  local rc rcs=("$HOME/.bashrc")
+  if [[ "$(_claude_kit__os)" == macos || -f "$HOME/.zshrc" ]]; then
+    rcs+=("$HOME/.zshrc")
+  fi
+  for rc in "${rcs[@]}"; do
+    [[ -f "$rc" ]] || touch "$rc" || return 1
+    if grep -qF "$_CLAUDE_KIT_SHELL_BEGIN" "$rc"; then
+      log::info "claude workspace function already in $rc"
+      continue
+    fi
+    if [[ -s "$rc" && -n "$(tail -c1 "$rc")" ]]; then
+      printf '\n' >> "$rc"
+    fi
+    cat >> "$rc" <<EOF
+$_CLAUDE_KIT_SHELL_BEGIN
+# Started from your home folder, claude opens in ~/Claude, the workspace root.
+claude() {
+  if [ "\$PWD" = "\$HOME" ] && [ -d "\${GROUNDCREW_WORKSPACE_DIR:-\$HOME/Claude}" ]; then
+    (cd "\${GROUNDCREW_WORKSPACE_DIR:-\$HOME/Claude}" && command claude "\$@")
+  else
+    command claude "\$@"
+  fi
+}
+$_CLAUDE_KIT_SHELL_END
+EOF
+    log::ok "added the claude workspace function to $rc"
+  done
 }
 
 # Opt-in tier: skills and the caveman session hook. Copied but inert — a skill
