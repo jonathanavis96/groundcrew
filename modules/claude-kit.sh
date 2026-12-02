@@ -260,15 +260,29 @@ _claude_kit__schedule_cron() {
   fi
 }
 
+# Escapes a value for an XML text node, so a path holding "&", "<", ">" or a
+# quote still produces a plist that launchd can parse.
+_claude_kit__xml_escape() {
+  # sed, not ${s//x/y}: bash 5.2's patsub_replacement turns "&" in the
+  # replacement into the matched text, and macOS bash 3.2 does not.
+  printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' \
+    -e 's/"/\&quot;/g' -e "s/'/\&apos;/g"
+}
+
 _claude_kit__launchd_plist() {
-  local label="$1" minute="$2" dest="$3" py="$4" ws="$5"; shift 5
-  local arg
+  local label minute="$2" dest py ws log arg
+  label="$(_claude_kit__xml_escape "$1")"
+  dest="$(_claude_kit__xml_escape "$3")"
+  py="$(_claude_kit__xml_escape "$4")"
+  ws="$(_claude_kit__xml_escape "$5")"
+  log="$(_claude_kit__xml_escape "$3/usage-review/$1.log")"
+  shift 5
   printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' \
     '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
     '<plist version="1.0">' '<dict>' \
     "  <key>Label</key><string>$label</string>" \
     '  <key>ProgramArguments</key>' '  <array>'
-  for arg in "$@"; do printf '    <string>%s</string>\n' "$arg"; done
+  for arg in "$@"; do printf '    <string>%s</string>\n' "$(_claude_kit__xml_escape "$arg")"; done
   printf '%s\n' '  </array>' \
     '  <key>EnvironmentVariables</key>' '  <dict>' \
     "    <key>GROUNDCREW_CLAUDE_DIR</key><string>$dest</string>" \
@@ -278,8 +292,8 @@ _claude_kit__launchd_plist() {
     '  </dict>' \
     '  <key>StartCalendarInterval</key>' \
     "  <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>8</integer><key>Minute</key><integer>$minute</integer></dict>" \
-    "  <key>StandardOutPath</key><string>$dest/usage-review/$label.log</string>" \
-    "  <key>StandardErrorPath</key><string>$dest/usage-review/$label.log</string>" \
+    "  <key>StandardOutPath</key><string>$log</string>" \
+    "  <key>StandardErrorPath</key><string>$log</string>" \
     '</dict>' '</plist>'
 }
 

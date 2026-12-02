@@ -497,3 +497,20 @@ EOF
   [ "$(cd "$HOME" && bash -c "source '$HOME/.bashrc'; claude")" = "$HOME/Claude" ]
   [ "$(cd "$HOME/elsewhere" && bash -c "source '$HOME/.bashrc'; claude")" = "$HOME/elsewhere" ]
 }
+
+@test "claude-kit LaunchAgent plist stays valid XML when paths hold XML-special characters" {
+  source "$REPO_ROOT/modules/claude-kit.sh"
+  local odd="$BATS_TEST_TMPDIR/Work & Notes <x> \"q\" 'a'"
+  _claude_kit__launchd_plist com.groundcrew.usage-review 30 "$odd/.claude" python3 "$odd/Claude" \
+    /bin/bash "$odd/.claude/usage-review/weekly.sh" > "$BATS_TEST_TMPDIR/agent.plist"
+  run python3 -c '
+import plistlib, sys
+d = plistlib.load(open(sys.argv[1], "rb"))
+assert d["EnvironmentVariables"]["GROUNDCREW_WORKSPACE_DIR"] == sys.argv[2] + "/Claude", d
+assert d["ProgramArguments"][1] == sys.argv[2] + "/.claude/usage-review/weekly.sh", d
+assert d["StandardOutPath"] == sys.argv[2] + "/.claude/usage-review/com.groundcrew.usage-review.log", d
+print("ok")
+' "$BATS_TEST_TMPDIR/agent.plist" "$odd"
+  [ "$status" -eq 0 ]
+  [ "$output" = "ok" ]
+}
