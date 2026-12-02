@@ -5,7 +5,9 @@ setup() {
   export GROUNDCREW_STATE_DIR="$BATS_TEST_TMPDIR/state"
   # Fake apt-get/sudo/brew/npm/npx/uv/pipx/node on a stub PATH that logs invocations.
   STUB="$BATS_TEST_TMPDIR/bin"; mkdir -p "$STUB"
-  for c in apt-get sudo brew npm npx uv pipx node claude; do
+  # A private HOME: claude-kit writes ~/Claude, rc files and a crontab.
+  export HOME="$BATS_TEST_TMPDIR/home"; mkdir -p "$HOME"
+  for c in apt-get sudo brew npm npx uv pipx node claude git launchctl; do
     printf '#!/usr/bin/env bash\necho "%s $*" >> "%s/calls.log"\n' "$c" "$BATS_TEST_TMPDIR" > "$STUB/$c"
     chmod +x "$STUB/$c"
   done
@@ -20,9 +22,21 @@ setup() {
   # none of these names collide with the tools under test, so symlinking the
   # real binaries in is safe and keeps the sandbox otherwise hermetic.
   ln -sf "$REAL_BASH" "$STUB/bash"
-  for c in mkdir cat rm chmod ln mv cp grep dirname; do
+  for c in mkdir cat rm chmod ln mv cp grep dirname cmp date awk sed id uname tail touch mktemp; do
     ln -sf "$(command -v "$c")" "$STUB/$c"
   done
+  # A crontab stub that keeps its table in a file, so "crontab -l" reads back
+  # what "crontab -" wrote and the real user crontab is never touched.
+  cat > "$STUB/crontab" <<EOF
+#!/usr/bin/env bash
+echo "crontab \$*" >> "$BATS_TEST_TMPDIR/calls.log"
+tab="$BATS_TEST_TMPDIR/crontab.txt"
+case "\$1" in
+  -l) [ -f "\$tab" ] || exit 1; cat "\$tab" ;;
+  -) cat > "\$tab" ;;
+esac
+EOF
+  chmod +x "$STUB/crontab"
 }
 
 # --- vault -------------------------------------------------------------
@@ -201,6 +215,15 @@ EOF
   done
 }
 
+@test "claude-kit::install installs exactly the eleven curated plugins, skill-creator in and Pocock out" {
+  export GROUNDCREW_CLAUDE_DIR="$BATS_TEST_TMPDIR/dotclaude"
+  run _ck
+  [ "$status" -eq 0 ]
+  grep -q 'claude plugin install skill-creator@claude-plugins-official -y' "$BATS_TEST_TMPDIR/calls.log"
+  ! grep -q 'mattpocock-skills' "$BATS_TEST_TMPDIR/calls.log"
+  [ "$(grep -c 'claude plugin install ' "$BATS_TEST_TMPDIR/calls.log")" -eq 11 ]
+}
+
 @test "claude-kit::install skips a plugin install when 'claude plugin list' already shows it installed" {
   export GROUNDCREW_CLAUDE_DIR="$BATS_TEST_TMPDIR/dotclaude"
   # A "claude" stub whose "plugin list" subcommand reports superpowers as
@@ -361,4 +384,133 @@ EOF
   run _ck
   [ "$status" -eq 0 ]
   grep -q "user edit" "$GROUNDCREW_CLAUDE_DIR/CLAUDE.md"
+}
+
+# --- claude-kit: weekly jobs, ~/Claude workspace ------------------------------
+
+@test "claude-kit::install lays down the weekly-offers and workspace hooks, skill-scout and usage-review" {
+  export GROUNDCREW_CLAUDE_DIR="$BATS_TEST_TMPDIR/dotclaude"
+  run _ck
+  [ "$status" -eq 0 ]
+  [ -f "$GROUNDCREW_CLAUDE_DIR/hooks/weekly-offers.py" ]
+  [ -f "$GROUNDCREW_CLAUDE_DIR/hooks/workspace-root.py" ]
+  [ -x "$GROUNDCREW_CLAUDE_DIR/skill-scout/skill_scout.py" ]
+  [ -x "$GROUNDCREW_CLAUDE_DIR/usage-review/weekly.sh" ]
+  [ -f "$GROUNDCREW_CLAUDE_DIR/usage-review/summarize.py" ]
+}
+
+@test "claude-kit::install fetches the friction audit at its pinned commit (stubbed git)" {
+  export GROUNDCREW_CLAUDE_DIR="$BATS_TEST_TMPDIR/dotclaude"
+  run _ck
+  [ "$status" -eq 0 ]
+  grep -q "git clone --quiet https://github.com/jonathanavis96/claude-code-friction-audit.git $GROUNDCREW_CLAUDE_DIR/tools/claude-code-friction-audit" "$BATS_TEST_TMPDIR/calls.log"
+  grep -q "git -C $GROUNDCREW_CLAUDE_DIR/tools/claude-code-friction-audit checkout --quiet 30c94cd10e8ebf1badca1847008ba450ddead3f0" "$BATS_TEST_TMPDIR/calls.log"
+}
+
+@test "claude-kit::install skips the friction audit fetch when it is already at the pin" {
+  export GROUNDCREW_CLAUDE_DIR="$BATS_TEST_TMPDIR/dotclaude"
+  mkdir -p "$GROUNDCREW_CLAUDE_DIR/tools/claude-code-friction-audit/.git"
+  printf '#!/usr/bin/env bash\necho "git $*" >> "%s/calls.log"\n[[ "$*" == *"rev-parse HEAD"* ]] && echo 30c94cd10e8ebf1badca1847008ba450ddead3f0\nexit 0\n' \
+    "$BATS_TEST_TMPDIR" > "$STUB/git"
+  chmod +x "$STUB/git"
+  run _ck
+  [ "$status" -eq 0 ]
+  grep -q 'rev-parse HEAD' "$BATS_TEST_TMPDIR/calls.log"
+  ! grep -qE 'git (clone|.* fetch|.* checkout)' "$BATS_TEST_TMPDIR/calls.log"
+}
+
+@test "claude-kit::install still succeeds when the friction audit cannot be fetched" {
+  export GROUNDCREW_CLAUDE_DIR="$BATS_TEST_TMPDIR/dotclaude"
+  printf '#!/usr/bin/env bash\nexit 128\n' > "$STUB/git"
+  chmod +x "$STUB/git"
+  run _ck
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"could not fetch the friction audit"* ]]
+}
+
+@test "claude-kit::install writes one crontab block, keeps other entries, and a re-run does not duplicate it" {
+  export GROUNDCREW_CLAUDE_DIR="$BATS_TEST_TMPDIR/dotclaude"
+  export GROUNDCREW_OS=linux
+  echo "15 3 * * * /usr/bin/true # mine" > "$BATS_TEST_TMPDIR/crontab.txt"
+  _ck
+  rm -f "$GROUNDCREW_STATE_DIR/optional-claude-kit"
+  run _ck
+  [ "$status" -eq 0 ]
+  tab="$BATS_TEST_TMPDIR/crontab.txt"
+  [ "$(grep -c '^# >>> groundcrew weekly >>>$' "$tab")" -eq 1 ]
+  [ "$(grep -c '^# <<< groundcrew weekly <<<$' "$tab")" -eq 1 ]
+  grep -q '^15 3 \* \* \* /usr/bin/true # mine$' "$tab"
+  grep -q '^0 8 \* \* 1 .*skill-scout/skill_scout.py' "$tab"
+  grep -q '^30 8 \* \* 1 .*usage-review/weekly.sh' "$tab"
+  [ "$(wc -l < "$tab")" -eq 5 ]
+}
+
+@test "claude-kit::install on macOS writes two LaunchAgents instead of a crontab" {
+  export GROUNDCREW_CLAUDE_DIR="$BATS_TEST_TMPDIR/dotclaude"
+  export GROUNDCREW_OS=macos
+  run _ck
+  [ "$status" -eq 0 ]
+  la="$HOME/Library/LaunchAgents"
+  grep -q '<key>Minute</key><integer>0</integer>' "$la/com.groundcrew.skill-scout.plist"
+  grep -q 'skill_scout.py' "$la/com.groundcrew.skill-scout.plist"
+  grep -q '<key>Minute</key><integer>30</integer>' "$la/com.groundcrew.usage-review.plist"
+  grep -q 'launchctl bootstrap' "$BATS_TEST_TMPDIR/calls.log"
+  [ ! -f "$BATS_TEST_TMPDIR/crontab.txt" ]
+  grep -q 'groundcrew claude workspace' "$HOME/.zshrc"
+}
+
+@test "claude-kit::install creates ~/Claude with a CLAUDE.md that imports AGENTS.md" {
+  export GROUNDCREW_CLAUDE_DIR="$BATS_TEST_TMPDIR/dotclaude"
+  run _ck
+  [ "$status" -eq 0 ]
+  [ -d "$HOME/Claude" ]
+  grep -qx '@AGENTS.md' "$HOME/Claude/CLAUDE.md"
+  grep -q 'container of independent projects' "$HOME/Claude/AGENTS.md"
+}
+
+@test "claude-kit::install never clobbers an existing ~/Claude/CLAUDE.md or AGENTS.md" {
+  export GROUNDCREW_CLAUDE_DIR="$BATS_TEST_TMPDIR/dotclaude"
+  mkdir -p "$HOME/Claude/my-project"
+  echo "my own rules" > "$HOME/Claude/CLAUDE.md"
+  echo "my own agents" > "$HOME/Claude/AGENTS.md"
+  run _ck
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/Claude/CLAUDE.md")" = "my own rules" ]
+  [ "$(cat "$HOME/Claude/AGENTS.md")" = "my own agents" ]
+  [ -d "$HOME/Claude/my-project" ]
+  ! compgen -G "$HOME/Claude/*.bak-*"
+}
+
+@test "claude-kit::install adds the claude workspace function to .bashrc exactly once" {
+  export GROUNDCREW_CLAUDE_DIR="$BATS_TEST_TMPDIR/dotclaude"
+  export GROUNDCREW_OS=linux
+  printf 'alias ll="ls -l"' > "$HOME/.bashrc"   # no trailing newline
+  _ck
+  rm -f "$GROUNDCREW_STATE_DIR/optional-claude-kit"
+  run _ck
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^# >>> groundcrew claude workspace >>>$' "$HOME/.bashrc")" -eq 1 ]
+  grep -qx 'alias ll="ls -l"' "$HOME/.bashrc"
+  # The function redirects only when claude is started from $HOME.
+  mkdir -p "$HOME/elsewhere"
+  printf '#!/usr/bin/env bash\npwd\n' > "$STUB/claude"; chmod +x "$STUB/claude"
+  [ "$(cd "$HOME" && bash -c "source '$HOME/.bashrc'; claude")" = "$HOME/Claude" ]
+  [ "$(cd "$HOME/elsewhere" && bash -c "source '$HOME/.bashrc'; claude")" = "$HOME/elsewhere" ]
+}
+
+@test "claude-kit LaunchAgent plist stays valid XML when paths hold XML-special characters" {
+  source "$REPO_ROOT/modules/claude-kit.sh"
+  local odd="$BATS_TEST_TMPDIR/Work & Notes <x> \"q\" 'a'"
+  _claude_kit__launchd_plist com.groundcrew.usage-review 30 "$odd/.claude" python3 "$odd/Claude" \
+    /bin/bash "$odd/.claude/usage-review/weekly.sh" > "$BATS_TEST_TMPDIR/agent.plist"
+  run python3 -c '
+import plistlib, sys
+d = plistlib.load(open(sys.argv[1], "rb"))
+assert d["EnvironmentVariables"]["GROUNDCREW_WORKSPACE_DIR"] == sys.argv[2] + "/Claude", d
+assert d["ProgramArguments"][1] == sys.argv[2] + "/.claude/usage-review/weekly.sh", d
+assert d["StandardOutPath"] == sys.argv[2] + "/.claude/usage-review/com.groundcrew.usage-review.log", d
+print("ok")
+' "$BATS_TEST_TMPDIR/agent.plist" "$odd"
+  [ "$status" -eq 0 ]
+  [ "$output" = "ok" ]
 }

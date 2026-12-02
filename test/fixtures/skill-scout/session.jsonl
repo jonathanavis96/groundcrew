@@ -1,0 +1,12 @@
+{"type": "user", "timestamp": "2026-11-30T09:00:00Z", "message": {"role": "user", "content": "Write the weekly status email for the team\nwith the usual sections"}}
+{"type": "user", "timestamp": "2026-11-30T09:00:05Z", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "TOOL RESULT TEXT"}]}}
+{"type": "user", "timestamp": "2026-11-30T09:01:00Z", "message": {"role": "user", "content": "<command-name>/clear</command-name>"}}
+{"type": "user", "timestamp": "2026-11-30T09:01:01Z", "message": {"role": "user", "content": "<local-command-stdout>COMMAND OUTPUT</local-command-stdout>"}}
+{"type": "user", "isMeta": true, "timestamp": "2026-11-30T09:01:02Z", "message": {"role": "user", "content": "Caveat: META TEXT"}}
+{"type": "user", "timestamp": "2026-11-30T09:01:03Z", "message": {"role": "user", "content": "<system-reminder>REMINDER TEXT</system-reminder>"}}
+{"type": "user", "timestamp": "2026-11-30T09:01:04Z", "message": {"role": "user", "content": "<user-prompt-submit-hook>HOOK TEXT</user-prompt-submit-hook>"}}
+{"type": "assistant", "timestamp": "2026-11-30T09:02:00Z", "message": {"role": "assistant", "content": [{"type": "text", "text": "ASSISTANT TEXT"}]}}
+{"type": "user", "isSidechain": true, "timestamp": "2026-11-30T09:03:00Z", "message": {"role": "user", "content": "SIDECHAIN DISPATCH"}}
+{"type": "user", "timestamp": "2026-12-01T10:00:00Z", "message": {"role": "user", "content": "write the weekly status email for the team"}}
+{"type": "user", "timestamp": "2026-12-01T11:00:00Z", "message": {"role": "user", "content": "Turn the invoice CSV into a summary table xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}
+{"type":"user","message":{"content":"HALF

@@ -58,11 +58,21 @@ Add any of these after the core install with `bash install.sh --module <name>`:
 
 | Module | What it is | Pro | Con |
 |---|---|---|---|
-| `claude-kit` | The Claude Code CLI, the curated official plugin set (incl. superpowers), and the `~/.claude` config layer: sub-agents, working agreements, a delegation ladder, hooks, cache-guard | Your agent knows which model tier to use, verifies before claiming done, and stops re-warming stale context | Opinionated; an existing `settings.json` is never edited for you, so you merge a few keys by hand — a fresh host with none gets one written outright |
+| `claude-kit` | The Claude Code CLI, 11 curated official plugins (incl. superpowers and skill-creator), and the `~/.claude` config layer: sub-agents, working agreements, a delegation ladder, hooks, cache-guard, auto memory on, a `~/Claude` folder for all your projects, weekly skill offers and a Monday usage report | Your agent knows which model tier to use, verifies before claiming done, stops re-warming stale context, works in the right folder, and offers to turn jobs you repeat into skills | Opinionated; an existing `settings.json` is never edited for you, so you merge a few keys by hand — a fresh host with none gets one written outright. Adds a crontab entry (LaunchAgents on macOS) and a `claude` shell function |
 | `vault` | A starter Obsidian notes vault | Persistent notes/memory your agent can use across sessions | It's a starter template; full use wants the Obsidian app + its Local REST API plugin |
 | `playwright` | Headless browser + Chromium | Your agent can drive a real browser — scrape, test, screenshot | ~300 MB browser download |
 | `docker` | Container runtime | Run containerised apps, databases, and tools in isolation | Heavy; on macOS it's Docker Desktop (GUI + licensing), on Linux needs a re-login to use without `sudo` |
 | `media` | ffmpeg + rembg | Convert/transcode audio & video; one-command image background removal | rembg pulls a ~200 MB ML model on first use |
+
+## Upgrading an existing install
+
+Pull the repo and re-run `bash install.sh --module claude-kit` (delete
+`~/.groundcrew/state/optional-claude-kit` first so the module runs again).
+Every step skips work already done and backs up files it replaces.
+
+- **`mattpocock-skills` is no longer part of the plugin set** (`skill-creator`
+  replaced it). The installer never removes plugins, so if you have it and want
+  it gone: `claude plugin uninstall mattpocock-skills@claude-plugins-official`
 
 ---
 
@@ -74,8 +84,10 @@ you go — your human may be new to all of this.**
 
 1. **Check the OS.** Run `uname -s`. `Darwin` = macOS, `Linux` = Linux. On macOS,
    verify Homebrew: `command -v brew`; if absent, install it from https://brew.sh
-   (or ask the user first). If you're on Windows without WSL, stop and tell the
-   user to install WSL2 (`wsl --install`) and re-run you from inside Ubuntu.
+   (or ask the user first). If you're on Windows without WSL, recommend WSL2
+   (`wsl --install`, then re-run you from inside Ubuntu). If the user would
+   rather stay on native Windows, follow
+   [Native Windows (no WSL)](#native-windows-no-wsl) below instead of steps 3–6.
 
 2. **Get the repo** (if not already local):
    `git clone https://github.com/jonathanavis96/groundcrew.git && cd groundcrew`
@@ -101,6 +113,100 @@ you go — your human may be new to all of this.**
 6. **Re-verify and summarize.** Run `bash VERIFY.sh` again, then give the user a
    short summary: what's installed, anything that needs a new shell or re-login
    (Docker on Linux; PATH changes), and what they can do next.
+
+## Native Windows (no WSL)
+
+`install.sh` is bash, so on native Windows you, the agent, do the Windows
+equivalent of each claude-kit step by hand, in PowerShell. Paths below use
+`$env:USERPROFILE` (`%USERPROFILE%`). Explain each step to the user as you go,
+and never overwrite a file without first copying it to
+`<name>.bak-<yyyyMMdd-HHmmss>`.
+
+1. **Tools.** `winget install Git.Git Python.Python.3.12 OpenJS.NodeJS.LTS`,
+   then open a new PowerShell. Find the Python command: use `python` if
+   `python --version` works, else `py -3`. Call it `<py>` below. Install the
+   CLI: `npm install -g @anthropic-ai/claude-code`.
+2. **Plugins.** `claude plugin marketplace add anthropics/claude-plugins-official`,
+   then `claude plugin install <name>@claude-plugins-official` for each of:
+   claude-md-management, code-review, code-simplifier, commit-commands,
+   context7, feature-dev, frontend-design, security-guidance, session-report,
+   skill-creator, superpowers. Skip any `claude plugin list` already shows.
+3. **The `~/.claude` layer.** Copy from `payload\claude` into
+   `$env:USERPROFILE\.claude`, keeping the layout: `agents\*.md`, `CLAUDE.md`,
+   `README.md` (as `claude-kit-README.md`), `references\on-demand.md`,
+   `hooks\webfetch-guard.py`, `hooks\session-context.py`,
+   `hooks\workspace-root.py`, `hooks\weekly-offers.py`,
+   `skill-scout\skill_scout.py`, `usage-review\summarize.py`,
+   `cache-guard\scripts\ccg.py`, and `cache-guard\config\config.json.example`
+   as `cache-guard\config.json` (only if absent).
+4. **settings.json.** If `$env:USERPROFILE\.claude\settings.json` does not
+   exist, copy `settings-additions.json` there. If it does, back it up and merge
+   the keys from `settings-additions.json` by hand, including
+   `"autoMemoryEnabled": true` and the `SessionStart` entry with matcher
+   `startup`. In every hook command, replace `python3` with `<py>` and
+   `~/.claude/...` with the absolute path written with forward slashes, e.g.
+   `py -3 C:/Users/<name>/.claude/hooks/weekly-offers.py`.
+5. **The `Claude` folder.** `New-Item -ItemType Directory -Force "$env:USERPROFILE\Claude"`.
+   Copy `payload\claude\workspace\CLAUDE.md` and `AGENTS.md` into it only if
+   `Test-Path` says each is absent. Never replace the user's own.
+6. **The usage-review tool**, pinned (skip when `git -C <dir> rev-parse HEAD`
+   already prints the pin):
+   ```powershell
+   $tool = "$env:USERPROFILE\.claude\tools\claude-code-friction-audit"
+   git clone https://github.com/jonathanavis96/claude-code-friction-audit.git $tool
+   git -C $tool checkout 30c94cd10e8ebf1badca1847008ba450ddead3f0
+   ```
+   Then write `$env:USERPROFILE\.claude\usage-review\weekly.ps1` (replace
+   `py -3` with `<py>`):
+   ```powershell
+   $ErrorActionPreference = 'Stop'
+   $pin  = '30c94cd10e8ebf1badca1847008ba450ddead3f0'
+   $tool = "$env:USERPROFILE\.claude\tools\claude-code-friction-audit"
+   $out  = "$env:USERPROFILE\Claude\usage-review"
+   if (-not (Test-Path "$tool\.git")) { git clone --quiet https://github.com/jonathanavis96/claude-code-friction-audit.git $tool }
+   if ((git -C $tool rev-parse HEAD) -ne $pin) { git -C $tool fetch --quiet origin; git -C $tool checkout --quiet $pin }
+   New-Item -ItemType Directory -Force $out | Out-Null
+   Push-Location $tool
+   try { py -3 -m friction_audit.cli --root "$env:USERPROFILE\.claude\projects" --out-dir $out --quiet }
+   finally { Pop-Location }
+   py -3 "$env:USERPROFILE\.claude\usage-review\summarize.py" $out
+   ```
+   Run it once to check it writes `$env:USERPROFILE\Claude\usage-review\latest.md`.
+7. **Monday schedule.** Two Scheduled Tasks. `-StartWhenAvailable` is "run task
+   as soon as possible after a scheduled start is missed"; `-Force` replaces an
+   existing task, so re-running this never duplicates it. Use the full path
+   from `(Get-Command py).Source` (or `python`) and drop `-3` for `python`:
+   ```powershell
+   $py  = (Get-Command py).Source
+   $set = New-ScheduledTaskSettingsSet -StartWhenAvailable
+   Register-ScheduledTask -TaskName 'Groundcrew skill-scout' -Force -Settings $set `
+     -Trigger (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday -At 8:00am) `
+     -Action (New-ScheduledTaskAction -Execute $py -Argument "-3 `"$env:USERPROFILE\.claude\skill-scout\skill_scout.py`"")
+   Register-ScheduledTask -TaskName 'Groundcrew usage review' -Force -Settings $set `
+     -Trigger (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday -At 8:30am) `
+     -Action (New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$env:USERPROFILE\.claude\usage-review\weekly.ps1`"")
+   ```
+8. **Start new chats in `Claude`.** In Windows Terminal, Settings → Defaults →
+   Starting directory: `%USERPROFILE%\Claude`. Then add this to `$PROFILE`
+   once, between the marker lines (skip it if the first marker is already
+   there), so `claude` started from the home folder opens in `Claude`:
+   ```powershell
+   # >>> groundcrew claude workspace >>>
+   function claude {
+     $exe = Get-Command claude -CommandType Application, ExternalScript | Select-Object -First 1
+     if ((Get-Location).Path -eq $HOME -and (Test-Path "$HOME\Claude")) {
+       Push-Location "$HOME\Claude"; try { & $exe @args } finally { Pop-Location }
+     } else { & $exe @args }
+   }
+   # <<< groundcrew claude workspace <<<
+   ```
+   The Claude desktop app has no setting for a default local folder. Show the
+   user how to pick `%USERPROFILE%\Claude` with the project folder control, or
+   save it as a Local environment in the environment selector.
+9. **Check.** List what you copied, show `Get-ScheduledTask -TaskName 'Groundcrew*'`,
+   and start one `claude` session from `Downloads` to see the workspace note
+   appear (from the home folder, the function above already moves it to
+   `Claude`).
 
 **House rules while you work here:** this repo ships an agent-agnostic ruleset at
 [`payload/AGENTS.md`](payload/AGENTS.md) — read it and follow it. In short: never

@@ -16,11 +16,26 @@
     "autoCompactEnabled must stay true — autoCompactWindow does nothing without",
     "it.",
     "",
+    "autoMemoryEnabled: Claude Code's auto memory, where Claude saves notes for",
+    "itself from your corrections and preferences into",
+    "~/.claude/projects/<project>/memory/ and loads MEMORY.md at session start.",
+    "Claude Code's docs: true is \"the same as unset; auto memory stays on",
+    "unless something that outranks this key turns it off\". Writing it here",
+    "turns it on for all your projects, and undoes an earlier /memory toggle-off.",
+    "A project's own settings can still set it to false.",
+    "",
+    "The two SessionStart hooks with matcher \"startup\": workspace-root.py tells",
+    "Claude when a session opened outside ~/Claude (silent inside it);",
+    "weekly-offers.py, once a week, offers skills for repeated jobs and points",
+    "at the Monday usage report. On Windows, use python or py -3 if python3 is",
+    "not on PATH.",
+    "",
     "The hooks below are the base tier. Add the vault and opt-in hooks only if",
     "you installed those tiers."
   ],
   "autoCompactEnabled": true,
   "autoCompactWindow": 300000,
+  "autoMemoryEnabled": true,
   "hooks": {
     "PreToolUse": [
       {
@@ -75,6 +90,21 @@
             "type": "command",
             "command": "python3 ~/.claude/cache-guard/scripts/ccg.py hook-session-start",
             "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ~/.claude/hooks/workspace-root.py",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "python3 ~/.claude/hooks/weekly-offers.py",
+            "timeout": 30
           }
         ]
       }
