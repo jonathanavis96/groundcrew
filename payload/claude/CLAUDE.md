@@ -108,15 +108,12 @@ implied. **That report is the ladder working, not a failure** — it is exactly
 what a `worker` is instructed to do, and it costs far less than a Sonnet agent
 improvising through a design decision.
 
-**5. `fable` — last resort, roughly 2× the burn.**
-It earns its cost only on a genuinely hard problem that has already resisted a
-real attempt: gnarly debugging with no root cause after Opus has looked, subtle
-concurrency or correctness analysis, a hard algorithmic problem, a consequential
-architecture decision. The ladder is **`worker` → Opus → Fable after about two
-failed attempts.** Never jump straight to Fable because a problem *sounds*
-impressive — difficulty is measured in failed attempts, not in vocabulary. It
-starts cold, so give it a tight self-contained prompt: file paths, what has
-already been tried, what was ruled out and why, and the constraints.
+**5. `fable` - only when the user asks for it, roughly 2x the burn.**
+Never escalate to Fable on your own; Opus is the top of the ladder. If a
+problem has resisted two real attempts at Opus, say so and offer Fable (or
+`/effort high`), and dispatch it only on a yes. It starts cold, so give it a
+tight self-contained prompt: file paths, what has already been tried, what was
+ruled out and why, and the constraints.
 
 Two rules that hold at every rung:
 

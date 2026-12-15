@@ -100,7 +100,7 @@ def last_context(transcript: object) -> int:
 
 def compact_window() -> int:
     try:
-        data = json.loads((claude_dir() / "settings.json").read_text(encoding="utf-8"))
+        data = json.loads((claude_dir() / "settings.json").read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return 0
     if not isinstance(data, dict) or data.get("autoCompactEnabled") is False:

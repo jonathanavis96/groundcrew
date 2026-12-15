@@ -140,3 +140,79 @@ PY
   [ "$status" -eq 2 ]
   [[ "$output" == *"unreadable"* ]]
 }
+
+@test "webfetch guard points at tools an install has, never fetchurl" {
+  run bash -c "echo '{\"tool_name\":\"WebFetch\",\"tool_input\":{\"url\":\"https://example.com/a\",\"prompt\":\"p\"}}' | python3 '$HOOKS/webfetch-guard.py'"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'curl -sL'* ]]
+  [[ "$output" != *fetchurl* ]]
+  run bash -c "echo '{\"tool_name\":\"WebFetch\",\"tool_input\":{\"url\":\"https://example.com/a\"}}' | CLAUDE_WEBFETCH_MODE=deny python3 '$HOOKS/webfetch-guard.py'"
+  [[ "$output" == *'curl -sL https://example.com/a'* ]]
+  [[ "$output" != *fetchurl* ]]
+}
+
+# A cold session state for ccg hook-prompt: idle since 1970, the given size.
+_ccg_cold_state() {
+  # ccg names the state file itself (session id plus a hash): let a first
+  # prompt create it, then make it cold and sized.
+  _ccg_prompt "/help" >/dev/null
+  python3 - "$HOME/.claude/cache-guard/sessions" "$1" "$2" <<'PY'
+import json, sys
+from pathlib import Path
+(f,) = Path(sys.argv[1]).glob("c1*.json")
+d = json.loads(f.read_text())
+d.update(last_model_activity_ts=1, updated_at_ts=1,
+         estimated_context_tokens=int(sys.argv[2]), transcript_size_bytes=int(sys.argv[3]))
+f.write_text(json.dumps(d))
+PY
+  export CCG_NOTIFY_HELPER="$BATS_TEST_TMPDIR/notify"
+  printf '#!/bin/sh\nexit 0\n' >"$CCG_NOTIFY_HELPER"
+  chmod +x "$CCG_NOTIFY_HELPER"
+}
+
+_ccg_prompt() {
+  printf '{"session_id":"c1","hook_event_name":"UserPromptSubmit","prompt":"%s"}' "$1" \
+    | python3 "$REPO_ROOT/payload/claude/cache-guard/scripts/ccg.py" hook-prompt
+}
+
+@test "ccg: a known token count decides alone; a long transcript with a small context is not blocked" {
+  _ccg_cold_state 50000 99000000
+  run _ccg_prompt "carry on"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *'"decision": "block"'* ]]
+  _ccg_cold_state 250000 1000
+  run _ccg_prompt "carry on"
+  [[ "$output" == *'"decision": "block"'* ]]
+}
+
+@test "ccg: transcript bytes still decide when the token count is unknown" {
+  _ccg_cold_state 0 99000000
+  run _ccg_prompt "carry on"
+  [[ "$output" == *'"decision": "block"'* ]]
+}
+
+@test "ccg: /compact resets the cold clock so the next prompt is not blocked" {
+  _ccg_cold_state 250000 1000
+  run _ccg_prompt "/compact"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *'"decision": "block"'* ]]
+  run _ccg_prompt "carry on"
+  [[ "$output" != *'"decision": "block"'* ]]
+}
+
+@test "webfetch guard reads an allowlist saved with a byte order mark" {
+  mkdir -p "$HOME/.claude"
+  printf '\xef\xbb\xbfexample.com\n' > "$HOME/.claude/webfetch-allow.txt"
+  run bash -c "echo '{\"tool_name\":\"WebFetch\",\"tool_input\":{\"url\":\"https://example.com/a\",\"prompt\":\"p\"}}' | python3 '$HOOKS/webfetch-guard.py'"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *'"updatedInput"'* ]]
+}
+
+@test "ccg reads a config.json saved with a byte order mark" {
+  mkdir -p "$HOME/.claude/cache-guard"
+  printf '\xef\xbb\xbf{"min_context_tokens_to_block": 999999999}' > "$HOME/.claude/cache-guard/config.json"
+  _ccg_cold_state 250000 1000
+  run _ccg_prompt "carry on"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *'"decision": "block"'* ]]
+}

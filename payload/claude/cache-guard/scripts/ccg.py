@@ -207,7 +207,7 @@ def load_config() -> dict[str, Any]:
     cfg_path = BASE / "config.json"
     if cfg_path.exists():
         try:
-            user_cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            user_cfg = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
             if isinstance(user_cfg, dict):
                 cfg.update(user_cfg)
         except Exception as exc:
@@ -598,11 +598,20 @@ def consume_allow_next(session_id: str) -> bool:
 
 
 def is_large_session(state: dict[str, Any], cfg: dict[str, Any]) -> bool:
+    """Would re-warming this session's cache cost a lot?
+
+    Cost follows CONTEXT tokens, so when the token count is known it decides
+    alone; transcript bytes are only a fallback for when it is missing. Bytes
+    are a poor proxy: tool output bloats the transcript but is truncated or
+    compacted out of context. Measured over 478 real sessions the ratio ran
+    from 0 to 44 bytes per token, so `tokens >= X or bytes >= Y` blocked small
+    contexts with long logs and let large contexts with short logs through.
+    """
     tokens = int(state.get("estimated_context_tokens") or 0)
     bytes_ = int(state.get("transcript_size_bytes") or 0)
-    token_threshold = int(cfg["min_context_tokens_to_block"])
-    byte_threshold = int(cfg["min_transcript_bytes_to_block"])
-    return tokens >= token_threshold or bytes_ >= byte_threshold
+    if tokens:
+        return tokens >= int(cfg["min_context_tokens_to_block"])
+    return bytes_ >= int(cfg["min_transcript_bytes_to_block"])
 
 
 def cold_age_seconds(state: dict[str, Any]) -> float | None:
@@ -635,8 +644,18 @@ def hook_prompt() -> int:
     state = read_json(state_path, {})
 
     # Always allow control commands needed to escape/inspect the state.
+    #
+    # These also reset the cold clock. Someone typing /compact is present, and
+    # /compact discards the old context rather than re-warming it, so the cost
+    # this guard prevents cannot apply. Leaving the reset to the PreCompact hook
+    # was not enough: when that hook did not fire, the very next prompt was
+    # blocked on an idle time from before a compaction that already happened.
     if is_allowed_prompt(prompt, cfg):
-        update_session_state(data)
+        now = utc_now()
+        update_session_state(data, extra={
+            "last_model_activity_at": iso(now),
+            "last_model_activity_ts": now,
+        })
         return 0
 
     bypass_phrase = str(cfg.get("allow_bypass_phrase") or "")

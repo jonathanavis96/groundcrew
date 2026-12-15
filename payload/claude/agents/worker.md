@@ -1,7 +1,7 @@
 ---
 name: worker
-description: MID-TIER implementation agent powered by Sonnet. Use for well-scoped, standard engineering tasks that need competence but not deep reasoning — implementing a clearly specified feature or function, writing tests for defined behavior, routine refactors, straightforward bug fixes where the cause is already known, writing docs/READMEs, converting formats, applying a known pattern across files. Cheaper than Opus. Do NOT use for ambiguous requirements, architectural decisions, or debugging with unknown root cause (keep those at Opus level or escalate to fable). Give it a self-contained prompt with file paths and acceptance criteria.
-model: claude-sonnet-5
+description: MID-TIER implementation agent powered by Sonnet. Use for well-scoped, standard engineering tasks that need competence but not deep reasoning — implementing a clearly specified feature or function, writing tests for defined behavior, routine refactors, straightforward bug fixes where the cause is already known, writing docs/READMEs, converting formats, applying a known pattern across files. Cheaper than Opus. Do NOT use for ambiguous requirements, architectural decisions, or debugging with unknown root cause (keep those at Opus level). Give it a self-contained prompt with file paths and acceptance criteria.
+model: sonnet
 effort: medium
 ---
 

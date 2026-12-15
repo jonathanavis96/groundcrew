@@ -30,6 +30,13 @@ _prompt() {  # _prompt SESSION
   [ "$output" = "Opus 5.5 | context 172k of 300k (57%) | my-project" ]
 }
 
+@test "status line reads a settings.json saved with a byte order mark (Windows PowerShell, Notepad)" {
+  printf '\xef\xbb\xbf{"autoCompactWindow": 300000}' > "$HOME/.claude/settings.json"
+  _turn 2000 160000 10000
+  run bash -c "printf '{\"model\":{\"display_name\":\"Opus 5.5\"},\"transcript_path\":\"%s\"}' '$T' | python3 '$METER' statusline"
+  [ "$output" = "Opus 5.5 | context 172k of 300k (57%)" ]
+}
+
 @test "status line prefers Claude Code's own context figures and falls back to the model window" {
   run bash -c "printf '{\"model\":{\"id\":\"claude-sonnet-5-5\"},\"context_window\":{\"context_window_size\":200000,\"current_usage\":{\"input_tokens\":50000,\"cache_read_input_tokens\":0,\"cache_creation_input_tokens\":0}}}' | python3 '$METER' statusline"
   [ "$status" -eq 0 ]
