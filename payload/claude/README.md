@@ -26,7 +26,7 @@ by the module at all — it prints the keys for you to merge.
 | `hooks/webfetch-guard.py` | Rewrites `WebFetch` prompts into extraction-only requests, so figures come back verbatim and *your* model does the reasoning. |
 | `hooks/session-context.py` | Injects a markdown file as session context. Replaces the usual `jq` one-liner, so the same hook works on Windows. |
 | `hooks/workspace-root.py` | `SessionStart` (startup). If a session opened outside `~/Claude` (home folder, `/`, Desktop, Downloads, System32), tells Claude to say so in one line and work under `~/Claude`. Silent inside it; one gentle line at most for a git repo opened elsewhere on purpose. |
-| `hooks/context-meter.py` | Two jobs, stdlib only. `statusline`: the status line, for example `Opus 5.5 \| context 172k of 300k (57%) \| my-project`. `prompt` (`UserPromptSubmit`): once a session's context passes 150k tokens, one line suggesting `/clear` for a new task or `/compact` to carry on, repeated only every further 50k. |
+| `hooks/context-meter.py` | Two jobs, stdlib only. `statusline`: the status line, for example `Opus 5.5 \| context 172k of 400k (43%) \| my-project`. `prompt` (`UserPromptSubmit`): once a session's context passes 150k tokens, one line suggesting `/clear` for a new task or `/compact` to carry on, repeated only every further 50k. |
 | `hooks/weekly-offers.py` | `SessionStart` (startup), once per week: asks Claude to offer at most three repeated jobs as skills (from the skill-scout digest), and to point at this week's usage report. State in `skill-scout/state.json`. Re-runs a stale sweep itself, so a missed schedule does not matter. |
 | `skill-scout/skill_scout.py` | Monday 08:00 sweep, stdlib only, no model call: the first line of each prompt you typed in the last 7 days (≤120 chars, ≤60 lines) plus your installed skills and plugins, written to `skill-scout/digest.md`. Nothing leaves the machine; nothing is written to `skills/` without your yes. |
 | `usage-review/weekly.sh` | Monday 08:30: runs [claude-code-friction-audit](https://github.com/jonathanavis96/claude-code-friction-audit) (pinned to `30c94cd`, cloned into `tools/`) over your transcripts into `~/Claude/usage-review/`, then `summarize.py` writes `latest.md`, a plain-English page of under 15 lines linking the HTML report. |
@@ -75,7 +75,7 @@ uses to write a skill when you say yes to one.
 Every message re-sends the whole conversation, so what a session costs grows
 with how long it has run, not with how much you type. The settings above do
 what can be done automatically (Opus at medium effort by default, the status
-line, the 150k warning, compacting at 300k, the cache guard). Five habits do
+line, the 150k warning, compacting at 400k, the cache guard). Five habits do
 the rest:
 
 1. **One task per session.** Type `/clear` before starting something unrelated.
@@ -101,9 +101,12 @@ habits are working.
 - **The default model is Opus at medium effort** (`model`, `effortLevel`).
   Switch with `/model` or `/effort` in a session; change the keys to change
   the default.
-- **`autoCompactWindow` is set to 300000 tokens**, which compacts noticeably
+- **`autoCompactWindow` is set to 400000 tokens**, which compacts noticeably
   earlier than the model default. That is a deliberate cost trade, explained in
-  `settings-additions.json`. Raise it or delete it if it does not suit you.
+  `settings-additions.json`. 600000 is the maximum: an install or upgrade that
+  finds a higher value in an existing `settings.json` lowers it to 600000 (and
+  says so), and a lower value you set is kept. Raise it up to 600000, or delete
+  it, if it does not suit you.
 - **`skipDangerousModePermissionPrompt` is deliberately NOT set.** It removes the
   confirmation before entering bypass-permissions mode. It grants no capability
   you do not already have; it only removes a check. Leave it at stock.

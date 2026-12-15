@@ -296,6 +296,49 @@ EOF
   diff "$GROUNDCREW_CLAUDE_DIR/settings.json" "$GROUNDCREW_CLAUDE_DIR/settings-additions.json"
 }
 
+@test "claude-kit::install ships autoCompactWindow 400000 in settings-additions.json" {
+  export GROUNDCREW_CLAUDE_DIR="$BATS_TEST_TMPDIR/dotclaude"
+  run _ck
+  [ "$status" -eq 0 ]
+  python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["autoCompactWindow"] == 400000' "$GROUNDCREW_CLAUDE_DIR/settings-additions.json"
+}
+
+@test "claude-kit::install lowers an autoCompactWindow above 600000 to 600000, says so, and keeps a backup" {
+  export GROUNDCREW_CLAUDE_DIR="$BATS_TEST_TMPDIR/dotclaude"
+  mkdir -p "$GROUNDCREW_CLAUDE_DIR"
+  printf '{\n  "model": "sonnet",\n  "autoCompactWindow": 900000,\n  "mine": true\n}\n' > "$GROUNDCREW_CLAUDE_DIR/settings.json"
+  run _ck
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"autoCompactWindow was 900000"* ]]
+  [[ "$output" == *"lowered to 600000"* ]]
+  [ "$(cat "$GROUNDCREW_CLAUDE_DIR/settings.json")" = "$(printf '{\n  "model": "sonnet",\n  "autoCompactWindow": 600000,\n  "mine": true\n}')" ]
+  # the original is kept in a timestamped sibling
+  grep -q '900000' "$GROUNDCREW_CLAUDE_DIR"/settings.json.bak-*
+}
+
+@test "claude-kit::install keeps an autoCompactWindow at or below 600000 exactly as the user set it" {
+  export GROUNDCREW_CLAUDE_DIR="$BATS_TEST_TMPDIR/dotclaude"
+  mkdir -p "$GROUNDCREW_CLAUDE_DIR"
+  echo '{"autoCompactWindow": 250000}' > "$GROUNDCREW_CLAUDE_DIR/settings.json"
+  run _ck
+  [ "$status" -eq 0 ]
+  [ "$(cat "$GROUNDCREW_CLAUDE_DIR/settings.json")" = '{"autoCompactWindow": 250000}' ]
+  rm -f "$GROUNDCREW_STATE_DIR/optional-claude-kit"
+  echo '{"autoCompactWindow": 600000}' > "$GROUNDCREW_CLAUDE_DIR/settings.json"
+  run _ck
+  [ "$(cat "$GROUNDCREW_CLAUDE_DIR/settings.json")" = '{"autoCompactWindow": 600000}' ]
+  ! ls "$GROUNDCREW_CLAUDE_DIR"/settings.json.bak-* 2>/dev/null
+}
+
+@test "claude-kit::install leaves a settings.json that is not valid JSON alone" {
+  export GROUNDCREW_CLAUDE_DIR="$BATS_TEST_TMPDIR/dotclaude"
+  mkdir -p "$GROUNDCREW_CLAUDE_DIR"
+  echo '{"autoCompactWindow": 900000, oops' > "$GROUNDCREW_CLAUDE_DIR/settings.json"
+  run _ck
+  [ "$status" -eq 0 ]
+  [ "$(cat "$GROUNDCREW_CLAUDE_DIR/settings.json")" = '{"autoCompactWindow": 900000, oops' ]
+}
+
 @test "claude-kit::install a second run does not touch settings.json it wrote on the first" {
   export GROUNDCREW_CLAUDE_DIR="$BATS_TEST_TMPDIR/dotclaude"
   _ck

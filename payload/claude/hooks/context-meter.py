@@ -9,10 +9,11 @@ context, not with the length of your message. A long session that drifts from
 task to task can cost more than a hundred short ones.
 
 statusline: prints one line, for example
-    Opus 5.5 | context 172k of 300k (57%) | my-project
+    Opus 5.5 | context 172k of 400k (43%) | my-project
 The size is the last reply's input, cache read and cache write tokens. The
 "of" figure is autoCompactWindow from settings.json (where Claude Code will
-compact the conversation), else the model's window, else left out.
+compact the conversation, never shown above MAX_COMPACT_WINDOW, 600000, the
+most Groundcrew allows), else the model's window, else left out.
 
 prompt: once the context passes GROUNDCREW_CONTEXT_WARN tokens (150000 by
 default), shows you one line suggesting /clear for a new task or /compact to
@@ -36,6 +37,8 @@ from pathlib import Path
 # tool call), widen once so its usage line is not missed.
 TAIL_BYTES = (512 * 1024, 16 * 1024 * 1024)
 STATE_DAYS = 14
+# Groundcrew's ceiling for autoCompactWindow; claude-kit lowers a higher value.
+MAX_COMPACT_WINDOW = 600_000
 
 
 def claude_dir() -> Path:
@@ -118,7 +121,7 @@ def compact_window() -> int:
         return 0
     if not isinstance(data, dict) or data.get("autoCompactEnabled") is False:
         return 0
-    return num(data.get("autoCompactWindow"))
+    return min(num(data.get("autoCompactWindow")), MAX_COMPACT_WINDOW)
 
 
 def short(n: int) -> str:

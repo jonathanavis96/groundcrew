@@ -3,9 +3,10 @@
 # ~/.claude configuration layer (agents, working agreements, hooks, skills,
 # cache-guard) from payload/claude. Never clobbers: an existing file is backed
 # up to a timestamped sibling before being replaced, and an existing
-# settings.json is never edited — the keys to merge are printed instead. A
-# host with no settings.json at all gets one written outright (see
-# _claude_kit__settings_notice).
+# settings.json is never edited — the keys to merge are printed instead — with
+# one exception: an autoCompactWindow above 600000 is lowered to 600000 (see
+# _claude_kit__cap_compact_window). A host with no settings.json at all gets
+# one written outright (see _claude_kit__settings_notice).
 # install.sh dispatches "${MODULE}::install", so the entry point has to carry
 # the module's hyphenated name.
 claude-kit::install() {
@@ -424,11 +425,61 @@ _claude_kit__settings_notice() {
     "$dest/settings-additions.json" || return 1
   # -e alone misses a dangling symlink, which cp would happily write through.
   if [[ -e "$dest/settings.json" || -L "$dest/settings.json" ]]; then
-    log::warn "settings.json NOT modified — merge $dest/settings-additions.json into $dest/settings.json by hand"
+    _claude_kit__cap_compact_window "$dest/settings.json" || return 1
+    log::warn "settings.json NOT modified (except an autoCompactWindow above 600000, lowered to 600000) — merge $dest/settings-additions.json into $dest/settings.json by hand"
     log::info "back up settings.json first; the file explains what each key does"
   else
     cp "$payload_dir/settings-additions.json" "$dest/settings.json" || return 1
     log::ok "no settings.json found — wrote $dest/settings.json from settings-additions.json"
+  fi
+}
+
+# 600000 is the most autoCompactWindow Groundcrew allows (the default it ships
+# is 400000). A settings.json that holds a higher value is backed up to a
+# timestamped sibling and that one number is lowered in place, nothing else in
+# the file is touched; a lower value, a missing key, a file that is not valid
+# JSON and a dangling symlink are all left alone. Returns 0 unless the backup
+# or the write fails.
+_claude_kit__cap_compact_window() {
+  local file="$1" backup
+  [[ -f "$file" ]] || return 0
+  if ! command -v python3 >/dev/null 2>&1; then
+    log::warn "python3 not found - cannot check autoCompactWindow in $file; keep it at or below 600000"
+    return 0
+  fi
+  backup="$file.bak-$(date +%Y%m%d-%H%M%S)"
+  local out rc=0
+  out="$(python3 - "$file" "$backup" <<'PY'
+import json, re, shutil, sys
+
+MAX = 600000
+path, backup = sys.argv[1], sys.argv[2]
+raw = open(path, "rb").read()
+text = raw.decode("utf-8-sig")
+try:
+    data = json.loads(text)
+except ValueError:
+    sys.exit(0)
+value = data.get("autoCompactWindow") if isinstance(data, dict) else None
+if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= MAX:
+    sys.exit(0)
+pattern = re.compile(r'("autoCompactWindow"\s*:\s*)-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?')
+new, count = pattern.subn(lambda m: m.group(1) + str(MAX), text, count=1)
+if count != 1 or json.loads(new).get("autoCompactWindow") != MAX:
+    print("could not lower autoCompactWindow safely")
+    sys.exit(3)
+shutil.copy2(path, backup)
+with open(path, "wb") as fh:
+    fh.write((b"\xef\xbb\xbf" if raw.startswith(b"\xef\xbb\xbf") else b"") + new.encode("utf-8"))
+print("LOWERED %d" % value)
+PY
+)" || rc=$?
+  if [[ $rc -ne 0 ]]; then
+    log::warn "${out:-could not check autoCompactWindow} in $file; set it to 600000 or less by hand"
+    return 0
+  fi
+  if [[ "$out" == LOWERED* ]]; then
+    log::warn "autoCompactWindow was ${out#LOWERED } in $file, above the 600000 maximum - lowered to 600000 (backup: $(basename "$backup"))"
   fi
 }
 

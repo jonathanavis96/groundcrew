@@ -21,20 +21,34 @@ _prompt() {  # _prompt SESSION
 }
 
 @test "status line shows the model, the context of the last reply and the compact window" {
-  echo '{"autoCompactWindow": 300000}' > "$HOME/.claude/settings.json"
+  echo '{"autoCompactWindow": 400000}' > "$HOME/.claude/settings.json"
   _turn 10 1000 500
   _turn 2000 160000 10000
   _turn 5 999999 0 true   # a sub-agent reply never counts
   run bash -c "printf '{\"model\":{\"display_name\":\"Opus 5.5\"},\"transcript_path\":\"%s\",\"workspace\":{\"current_dir\":\"/x/my-project\"}}' '$T' | python3 '$METER' statusline"
   [ "$status" -eq 0 ]
-  [ "$output" = "Opus 5.5 | context 172k of 300k (57%) | my-project" ]
+  [ "$output" = "Opus 5.5 | context 172k of 400k (43%) | my-project" ]
 }
 
 @test "status line reads a settings.json saved with a byte order mark (Windows PowerShell, Notepad)" {
-  printf '\xef\xbb\xbf{"autoCompactWindow": 300000}' > "$HOME/.claude/settings.json"
+  printf '\xef\xbb\xbf{"autoCompactWindow": 400000}' > "$HOME/.claude/settings.json"
   _turn 2000 160000 10000
   run bash -c "printf '{\"model\":{\"display_name\":\"Opus 5.5\"},\"transcript_path\":\"%s\"}' '$T' | python3 '$METER' statusline"
-  [ "$output" = "Opus 5.5 | context 172k of 300k (57%)" ]
+  [ "$output" = "Opus 5.5 | context 172k of 400k (43%)" ]
+}
+
+@test "status line never shows a compact window above the 600000 maximum" {
+  echo '{"autoCompactWindow": 900000}' > "$HOME/.claude/settings.json"
+  _turn 2000 160000 10000
+  run bash -c "printf '{\"model\":{\"display_name\":\"Opus 5.5\"},\"transcript_path\":\"%s\"}' '$T' | python3 '$METER' statusline"
+  [ "$output" = "Opus 5.5 | context 172k of 600k (29%)" ]
+}
+
+@test "status line shows a compact window below 400000 as the user set it" {
+  echo '{"autoCompactWindow": 250000}' > "$HOME/.claude/settings.json"
+  _turn 2000 160000 10000
+  run bash -c "printf '{\"model\":{\"display_name\":\"Opus 5.5\"},\"transcript_path\":\"%s\"}' '$T' | python3 '$METER' statusline"
+  [ "$output" = "Opus 5.5 | context 172k of 250k (69%)" ]
 }
 
 @test "status line prefers Claude Code's own context figures and falls back to the model window" {
@@ -141,7 +155,7 @@ _prompt() {  # _prompt SESSION
 import json, sys
 d = json.load(open(sys.argv[1]))
 assert d["model"] == "opus" and d["effortLevel"] == "medium"
-assert d["autoCompactWindow"] <= 300000
+assert d["autoCompactWindow"] == 400000
 assert "context-meter.py statusline" in d["statusLine"]["command"]
 cmds = [h["command"] for e in d["hooks"]["UserPromptSubmit"] for h in e["hooks"]]
 assert any("context-meter.py prompt" in c for c in cmds), cmds
