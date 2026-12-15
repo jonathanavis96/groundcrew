@@ -21,7 +21,7 @@ verify::claude_kit() {
   ws="${GROUNDCREW_WORKSPACE_DIR:-$HOME/Claude}"
   [[ -f "$dest/hooks/session-context.py" ]] || return 0
   log::step "Verifying claude-kit weekly jobs and workspace"
-  for f in hooks/weekly-offers.py hooks/workspace-root.py \
+  for f in hooks/weekly-offers.py hooks/workspace-root.py hooks/context-meter.py \
            skill-scout/skill_scout.py usage-review/weekly.sh usage-review/summarize.py; do
     if [[ -f "$dest/$f" ]]; then log::ok "$f"
     else log::error "$dest/$f missing"; missing=$((missing+1)); fi

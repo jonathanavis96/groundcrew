@@ -4,7 +4,7 @@
   "cold_after_seconds": 3570,
   "toast_cooldown_seconds": 1800,
   "watcher_poll_seconds": 15,
-  "min_context_tokens_to_block": 200000,
+  "min_context_tokens_to_block": 150000,
   "min_transcript_bytes_to_block": 650000,
   "handoff_max_chars": 9500,
   "jsonl_tail_bytes": 2500000,

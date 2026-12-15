@@ -131,7 +131,7 @@ _claude_kit__install_base() {
   _claude_kit__copy "$payload_dir/references/on-demand.md" \
     "$dest/references/on-demand.md" || return 1
 
-  for f in webfetch-guard.py session-context.py weekly-offers.py workspace-root.py; do
+  for f in webfetch-guard.py session-context.py weekly-offers.py workspace-root.py context-meter.py; do
     _claude_kit__copy "$payload_dir/hooks/$f" "$dest/hooks/$f" || return 1
   done
 

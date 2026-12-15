@@ -253,6 +253,7 @@ EOF
   [ -f "$GROUNDCREW_CLAUDE_DIR/references/on-demand.md" ]
   [ -f "$GROUNDCREW_CLAUDE_DIR/hooks/webfetch-guard.py" ]
   [ -f "$GROUNDCREW_CLAUDE_DIR/hooks/session-context.py" ]
+  [ -f "$GROUNDCREW_CLAUDE_DIR/hooks/context-meter.py" ]
   [ -x "$GROUNDCREW_CLAUDE_DIR/cache-guard/scripts/ccg.py" ]
   [ -f "$GROUNDCREW_CLAUDE_DIR/cache-guard/config.json" ]
   [ -f "$GROUNDCREW_STATE_DIR/optional-claude-kit" ]

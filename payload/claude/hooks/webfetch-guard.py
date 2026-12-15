@@ -33,8 +33,8 @@ import sys
 from pathlib import Path
 from urllib.parse import urlparse
 
-# WebFetch is the documented way to read these and fetchurl cannot: they need
-# the session's own login rather than an anonymous curl.
+# WebFetch is the documented way to read these and curl cannot: they need the
+# session's own login rather than an anonymous request.
 BUILTIN_ALLOW = {"claude.ai", "localhost", "127.0.0.1"}
 
 ALLOW_FILE = Path.home() / ".claude" / "webfetch-allow.txt"
@@ -62,24 +62,25 @@ REQUEST: """
 
 DENY_MESSAGE = (
     "WebFetch is set to deny on this machine (CLAUDE_WEBFETCH_MODE=deny).\n\n"
-    "Use `fetchurl {url}` instead — it puts the real extracted text in your own "
-    "context, supports --grep PATTERN, and reports bot walls instead of letting you "
-    "infer content."
+    "Read it yourself instead: `curl -sL {url}` for a static page, or a headless "
+    "browser (Playwright) when the page needs JavaScript. Either puts the real text "
+    "in your own context. A bot wall or an empty page means the source failed; say so."
 )
 
 NUDGE = (
     "WebFetch returns a secondary model's extraction, not the page. Figures and quotes "
     "in this result are reproduced verbatim and can be trusted as retrieval, but any "
-    "ordering, ranking, superlative or conclusion is yours to derive — do not inherit "
-    "one. For research where completeness matters, use `fetchurl {url}` instead, which "
-    "puts the full text in your own context."
+    "ordering, ranking, superlative or conclusion is yours to derive - do not inherit "
+    "one. For research where completeness matters, read {url} with `curl -sL` (or a "
+    "headless browser if it needs JavaScript), which puts the full text in your own "
+    "context."
 )
 
 
 def allowed_domains() -> set[str]:
     domains = set(BUILTIN_ALLOW)
     try:
-        for line in ALLOW_FILE.read_text(encoding="utf-8").splitlines():
+        for line in ALLOW_FILE.read_text(encoding="utf-8-sig").splitlines():
             line = line.split("#", 1)[0].strip().lower()
             if line:
                 domains.add(line)
