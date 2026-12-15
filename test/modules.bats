@@ -327,7 +327,16 @@ EOF
   echo '{"autoCompactWindow": 600000}' > "$GROUNDCREW_CLAUDE_DIR/settings.json"
   run _ck
   [ "$(cat "$GROUNDCREW_CLAUDE_DIR/settings.json")" = '{"autoCompactWindow": 600000}' ]
-  ! ls "$GROUNDCREW_CLAUDE_DIR"/settings.json.bak-* 2>/dev/null
+  [ -z "$(ls "$GROUNDCREW_CLAUDE_DIR"/settings.json.bak-* 2>/dev/null)" ]
+}
+
+@test "claude-kit::install lowers the top-level autoCompactWindow when the key text also appears earlier in a string" {
+  export GROUNDCREW_CLAUDE_DIR="$BATS_TEST_TMPDIR/dotclaude"
+  mkdir -p "$GROUNDCREW_CLAUDE_DIR"
+  printf '{"note": "\\"autoCompactWindow\\": 777777", "autoCompactWindow": 900000}\n' > "$GROUNDCREW_CLAUDE_DIR/settings.json"
+  run _ck
+  [ "$status" -eq 0 ]
+  python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["autoCompactWindow"]==600000 and d["note"]=="\"autoCompactWindow\": 777777", d' "$GROUNDCREW_CLAUDE_DIR/settings.json"
 }
 
 @test "claude-kit::install leaves a settings.json that is not valid JSON alone" {

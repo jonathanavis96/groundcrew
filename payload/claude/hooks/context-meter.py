@@ -16,7 +16,7 @@ compact the conversation, never shown above MAX_COMPACT_WINDOW, 600000, the
 most Groundcrew allows), else the model's window, else left out.
 
 prompt: once the context passes GROUNDCREW_CONTEXT_WARN tokens (300000 by
-default), shows you one line suggesting /clear for a new task or /compact to
+default, or three quarters of a lower autoCompactWindow), shows you one line suggesting /clear for a new task or /compact to
 carry on, and tells Claude the same. It warns again only after another
 GROUNDCREW_CONTEXT_STEP tokens (50000), so it is a nudge, not a nag. Per-session
 state is in ~/.claude/context-meter/.
@@ -39,6 +39,7 @@ TAIL_BYTES = (512 * 1024, 16 * 1024 * 1024)
 STATE_DAYS = 14
 # Groundcrew's ceiling for autoCompactWindow; claude-kit lowers a higher value.
 MAX_COMPACT_WINDOW = 600_000
+WARN_TOKENS = 300_000
 
 
 def claude_dir() -> Path:
@@ -124,6 +125,18 @@ def compact_window() -> int:
     return min(num(data.get("autoCompactWindow")), MAX_COMPACT_WINDOW)
 
 
+def default_warn_threshold() -> int:
+    """300000, or three quarters of a lower autoCompactWindow the user chose.
+
+    Claude Code compacts at the window, so a warning line above it would never
+    be reached. 400000 and 600000 both give 300000.
+    """
+    window = compact_window()
+    if 0 < window < 400_000:
+        return window * 3 // 4
+    return WARN_TOKENS
+
+
 def short(n: int) -> str:
     if n >= 1_000_000:
         return f"{n / 1_000_000:.1f}M".replace(".0M", "M")
@@ -175,7 +188,7 @@ def prune(folder: Path) -> None:
 def prompt_warning(payload: dict) -> dict | None:
     if payload.get("hook_event_name") not in (None, "UserPromptSubmit"):
         return None
-    threshold = env_int("GROUNDCREW_CONTEXT_WARN", 300000)
+    threshold = env_int("GROUNDCREW_CONTEXT_WARN", default_warn_threshold())
     step = env_int("GROUNDCREW_CONTEXT_STEP", 50000)
     size = last_context(payload.get("transcript_path"))
     session = str(payload.get("session_id") or "unknown")

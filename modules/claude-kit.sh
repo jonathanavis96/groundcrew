@@ -464,8 +464,18 @@ value = data.get("autoCompactWindow") if isinstance(data, dict) else None
 if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= MAX:
     sys.exit(0)
 pattern = re.compile(r'("autoCompactWindow"\s*:\s*)-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?')
-new, count = pattern.subn(lambda m: m.group(1) + str(MAX), text, count=1)
-if count != 1 or json.loads(new).get("autoCompactWindow") != MAX:
+new = None
+for m in pattern.finditer(text):
+    # The key text can also sit in a nested object or a string: take the first
+    # match whose replacement makes the top-level key 600000.
+    cand = text[:m.start()] + m.group(1) + str(MAX) + text[m.end():]
+    try:
+        if json.loads(cand).get("autoCompactWindow") == MAX:
+            new = cand
+            break
+    except ValueError:
+        pass
+if new is None:
     print("could not lower autoCompactWindow safely")
     sys.exit(3)
 shutil.copy2(path, backup)

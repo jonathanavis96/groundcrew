@@ -162,6 +162,26 @@ assert any("context-meter.py prompt" in c for c in cmds), cmds
 PY
 }
 
-@test "the cache-guard example blocks from the same 300000 tokens the context warning starts at" {
+@test "the cache-guard example config blocks from the same 300000 tokens the context warning starts at" {
   python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["min_context_tokens_to_block"] == 300000' "$REPO_ROOT/payload/claude/cache-guard/config/config.json.example"
+}
+
+@test "a compact window the user set below 400000 pulls the warning down to three quarters of it" {
+  echo '{"autoCompactWindow": 200000}' > "$HOME/.claude/settings.json"
+  _turn 1000 140000 0          # 141k: below 150k, silent
+  run _prompt w1
+  [ -z "$output" ]
+  _turn 1000 150000 0          # 151k: past 150k, warns although far below 300k
+  run _prompt w1
+  [ -n "$output" ]
+}
+
+@test "with a compact window of 400000 or more the warning starts at 300000" {
+  echo '{"autoCompactWindow": 600000}' > "$HOME/.claude/settings.json"
+  _turn 1000 290000 0
+  run _prompt w2
+  [ -z "$output" ]
+  _turn 1000 300000 0
+  run _prompt w2
+  [ -n "$output" ]
 }
