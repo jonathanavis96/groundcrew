@@ -24,7 +24,7 @@
     "",
     "statusLine and the UserPromptSubmit context-meter hook: the status line",
     "shows the model and how full the context is (for example \"context 172k of",
-    "400k\"); the hook warns once the context passes 150000 tokens, and again",
+    "400k\"); the hook warns once the context passes 300000 tokens, and again",
     "each 50000 after, suggesting /clear for a new task or /compact to carry on.",
     "Every message re-sends the whole conversation, so this is where most usage",
     "goes. GROUNDCREW_CONTEXT_WARN and GROUNDCREW_CONTEXT_STEP change the",

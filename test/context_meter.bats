@@ -1,5 +1,5 @@
 # context-meter.py: the status line (model and context fill) and the
-# UserPromptSubmit warning once a session's context passes 150k tokens.
+# UserPromptSubmit warning once a session's context passes 300k tokens.
 setup() {
   load test_helper
   export HOME="$BATS_TEST_TMPDIR/home"
@@ -66,22 +66,22 @@ _prompt() {  # _prompt SESSION
   [ "$output" = "?" ]
 }
 
-@test "no warning under 150k" {
-  _turn 1000 140000 5000
+@test "no warning under 300k" {
+  _turn 1000 290000 5000
   run _prompt s1
   [ "$status" -eq 0 ]
   [ -z "$output" ]
 }
 
-@test "warns once past 150k, again only after another 50k" {
-  _turn 1000 150000 9000
+@test "warns once past 300k, again only after another 50k" {
+  _turn 1000 300000 9000
   run _prompt s1
   [ "$status" -eq 0 ]
-  echo "$output" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert "/clear" in d["systemMessage"] and "160k" in d["systemMessage"]; assert d["hookSpecificOutput"]["hookEventName"]=="UserPromptSubmit"'
-  _turn 1000 170000 9000
+  echo "$output" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert "/clear" in d["systemMessage"] and "310k" in d["systemMessage"]; assert d["hookSpecificOutput"]["hookEventName"]=="UserPromptSubmit"'
+  _turn 1000 320000 9000
   run _prompt s1
   [ -z "$output" ]
-  _turn 1000 200000 9000
+  _turn 1000 350000 9000
   run _prompt s1
   [ -n "$output" ]
   # Another session warns on its own.
@@ -90,39 +90,39 @@ _prompt() {  # _prompt SESSION
 }
 
 @test "after /compact the warning comes back when the context grows past the line again" {
-  _turn 1000 260000 0          # band 2
+  _turn 1000 410000 0          # band 2
   run _prompt c1
   [ -n "$output" ]
   _turn 1000 40000 0           # compacted below the line
   run _prompt c1
   [ -z "$output" ]
-  _turn 1000 160000 0          # band 0 again: warn
+  _turn 1000 310000 0          # band 0 again: warn
   run _prompt c1
   [ -n "$output" ]
 }
 
 @test "a compaction that stays above the line lowers the band without warning" {
-  _turn 1000 260000 0          # band 2
+  _turn 1000 410000 0          # band 2
   run _prompt c2
   [ -n "$output" ]
-  _turn 1000 180000 0          # compacted to band 0: no warning
+  _turn 1000 330000 0          # compacted to band 0: no warning
   run _prompt c2
   [ -z "$output" ]
-  _turn 1000 210000 0          # band 1: warn
+  _turn 1000 360000 0          # band 1: warn
   run _prompt c2
   [ -n "$output" ]
 }
 
 @test "a newest reply bigger than the first read window is still found" {
   _turn 1000 100000 0
-  python3 -c 'import json; print(json.dumps({"type":"assistant","message":{"content":[{"type":"text","text":"x"*700000}],"usage":{"input_tokens":1000,"cache_read_input_tokens":200000,"cache_creation_input_tokens":0}}}))' >> "$T"
+  python3 -c 'import json; print(json.dumps({"type":"assistant","message":{"content":[{"type":"text","text":"x"*700000}],"usage":{"input_tokens":1000,"cache_read_input_tokens":350000,"cache_creation_input_tokens":0}}}))' >> "$T"
   run _prompt big
   [ -n "$output" ]
-  [[ "$output" == *201k* ]]
+  [[ "$output" == *351k* ]]
 }
 
 @test "a non-ASCII digit in a threshold falls back to the default" {
-  _turn 1000 160000 0
+  _turn 1000 310000 0
   GROUNDCREW_CONTEXT_WARN=² run _prompt u1
   [ "$status" -eq 0 ]
   [ -n "$output" ]
@@ -136,7 +136,7 @@ _prompt() {  # _prompt SESSION
 
 @test "a cut first line and garbage in the transcript do not break the warning" {
   printf 'tial line}\n{broken\n' > "$T"
-  _turn 1000 180000 0
+  _turn 1000 330000 0
   printf '{"type":"user","message":{"content":"hi"}}\n' >> "$T"
   run _prompt s4
   [ "$status" -eq 0 ]
@@ -160,4 +160,8 @@ assert "context-meter.py statusline" in d["statusLine"]["command"]
 cmds = [h["command"] for e in d["hooks"]["UserPromptSubmit"] for h in e["hooks"]]
 assert any("context-meter.py prompt" in c for c in cmds), cmds
 PY
+}
+
+@test "the cache-guard example blocks from the same 300000 tokens the context warning starts at" {
+  python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["min_context_tokens_to_block"] == 300000' "$REPO_ROOT/payload/claude/cache-guard/config/config.json.example"
 }

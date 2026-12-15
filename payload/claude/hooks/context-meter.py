@@ -15,7 +15,7 @@ The size is the last reply's input, cache read and cache write tokens. The
 compact the conversation, never shown above MAX_COMPACT_WINDOW, 600000, the
 most Groundcrew allows), else the model's window, else left out.
 
-prompt: once the context passes GROUNDCREW_CONTEXT_WARN tokens (150000 by
+prompt: once the context passes GROUNDCREW_CONTEXT_WARN tokens (300000 by
 default), shows you one line suggesting /clear for a new task or /compact to
 carry on, and tells Claude the same. It warns again only after another
 GROUNDCREW_CONTEXT_STEP tokens (50000), so it is a nudge, not a nag. Per-session
@@ -175,7 +175,7 @@ def prune(folder: Path) -> None:
 def prompt_warning(payload: dict) -> dict | None:
     if payload.get("hook_event_name") not in (None, "UserPromptSubmit"):
         return None
-    threshold = env_int("GROUNDCREW_CONTEXT_WARN", 150000)
+    threshold = env_int("GROUNDCREW_CONTEXT_WARN", 300000)
     step = env_int("GROUNDCREW_CONTEXT_STEP", 50000)
     size = last_context(payload.get("transcript_path"))
     session = str(payload.get("session_id") or "unknown")
