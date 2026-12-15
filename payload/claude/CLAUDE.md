@@ -46,6 +46,16 @@ These are your defaults across every project. A repository's own `CLAUDE.md` or
   repeating small variations.
 - Keep responses concise. Don't repeat file contents or logs already on screen.
 
+## Keeping sessions cheap
+
+- Every message re-sends the whole conversation. When the user starts a task
+  unrelated to the session so far, say in one line that `/clear` (a fresh
+  session) would be much cheaper, then do the task.
+- Do lookups, searches and long file reads in a helper agent, so the main
+  session's context stays small.
+- Use the default effort. Suggest `/effort high` only when a problem has
+  resisted a normal attempt, and say when it can go back down.
+
 ## Offering a skill for repeated work
 
 - When the user does a job they are likely to do again, or asks for the same

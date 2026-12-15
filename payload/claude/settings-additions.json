@@ -13,6 +13,19 @@
     "Raise it (e.g. 500000) if you find yourself losing context you needed;",
     "delete the key entirely to go back to the model default.",
     "",
+    "model and effortLevel: Opus at medium effort for everyday work. Ask for",
+    "high effort (/effort high) or another model (/model) when a job is",
+    "genuinely hard, then go back. Avoid the long-context models (names ending",
+    "in [1m]) as a default: they let one session grow past where it is cheap.",
+    "",
+    "statusLine and the UserPromptSubmit context-meter hook: the status line",
+    "shows the model and how full the context is (for example \"context 172k of",
+    "300k\"); the hook warns once the context passes 150000 tokens, and again",
+    "each 50000 after, suggesting /clear for a new task or /compact to carry on.",
+    "Every message re-sends the whole conversation, so this is where most usage",
+    "goes. GROUNDCREW_CONTEXT_WARN and GROUNDCREW_CONTEXT_STEP change the",
+    "thresholds.",
+    "",
     "autoCompactEnabled must stay true — autoCompactWindow does nothing without",
     "it.",
     "",
@@ -33,9 +46,16 @@
     "The hooks below are the base tier. Add the vault and opt-in hooks only if",
     "you installed those tiers."
   ],
+  "model": "opus",
+  "effortLevel": "medium",
   "autoCompactEnabled": true,
   "autoCompactWindow": 300000,
   "autoMemoryEnabled": true,
+  "statusLine": {
+    "type": "command",
+    "command": "python3 ~/.claude/hooks/context-meter.py statusline",
+    "padding": 0
+  },
   "hooks": {
     "PreToolUse": [
       {
@@ -77,6 +97,15 @@
           {
             "type": "command",
             "command": "python3 ~/.claude/cache-guard/scripts/ccg.py hook-prompt",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ~/.claude/hooks/context-meter.py prompt",
             "timeout": 5
           }
         ]

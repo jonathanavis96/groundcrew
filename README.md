@@ -58,7 +58,7 @@ Add any of these after the core install with `bash install.sh --module <name>`:
 
 | Module | What it is | Pro | Con |
 |---|---|---|---|
-| `claude-kit` | The Claude Code CLI, 11 curated official plugins (incl. superpowers and skill-creator), and the `~/.claude` config layer: sub-agents, working agreements, a delegation ladder, hooks, cache-guard, auto memory on, a `~/Claude` folder for all your projects, weekly skill offers and a Monday usage report | Your agent knows which model tier to use, verifies before claiming done, stops re-warming stale context, works in the right folder, and offers to turn jobs you repeat into skills | Opinionated; an existing `settings.json` is never edited for you, so you merge a few keys by hand — a fresh host with none gets one written outright. Adds a crontab entry (LaunchAgents on macOS) and a `claude` shell function |
+| `claude-kit` | The Claude Code CLI, 11 curated official plugins (incl. superpowers and skill-creator), and the `~/.claude` config layer: sub-agents, working agreements, a delegation ladder, hooks, cache-guard, auto memory on, a `~/Claude` folder for all your projects, weekly skill offers and a Monday usage report, a status line showing the model and how full the context is, and a warning when a session gets big | Your agent knows which model tier to use, verifies before claiming done, stops re-warming stale context, works in the right folder, and offers to turn jobs you repeat into skills | Opinionated; an existing `settings.json` is never edited for you, so you merge a few keys by hand - a fresh host with none gets one written outright. Adds a crontab entry (LaunchAgents on macOS) and a `claude` shell function |
 | `vault` | A starter Obsidian notes vault | Persistent notes/memory your agent can use across sessions | It's a starter template; full use wants the Obsidian app + its Local REST API plugin |
 | `playwright` | Headless browser + Chromium | Your agent can drive a real browser — scrape, test, screenshot | ~300 MB browser download |
 | `docker` | Container runtime | Run containerised apps, databases, and tools in isolation | Heavy; on macOS it's Docker Desktop (GUI + licensing), on Linux needs a re-login to use without `sudo` |
@@ -135,7 +135,7 @@ and never overwrite a file without first copying it to
    `$env:USERPROFILE\.claude`, keeping the layout: `agents\*.md`, `CLAUDE.md`,
    `README.md` (as `claude-kit-README.md`), `references\on-demand.md`,
    `hooks\webfetch-guard.py`, `hooks\session-context.py`,
-   `hooks\workspace-root.py`, `hooks\weekly-offers.py`,
+   `hooks\workspace-root.py`, `hooks\weekly-offers.py`, `hooks\context-meter.py`,
    `skill-scout\skill_scout.py`, `usage-review\summarize.py`,
    `cache-guard\scripts\ccg.py`, and `cache-guard\config\config.json.example`
    as `cache-guard\config.json` (only if absent).
@@ -143,7 +143,8 @@ and never overwrite a file without first copying it to
    exist, copy `settings-additions.json` there. If it does, back it up and merge
    the keys from `settings-additions.json` by hand, including
    `"autoMemoryEnabled": true` and the `SessionStart` entry with matcher
-   `startup`. In every hook command, replace `python3` with `<py>` and
+   `startup`, the `statusLine` block, `model` and `effortLevel`. In every hook
+   command, and in the `statusLine` command, replace `python3` with `<py>` and
    `~/.claude/...` with the absolute path written with forward slashes, e.g.
    `py -3 C:/Users/<name>/.claude/hooks/weekly-offers.py`.
 5. **The `Claude` folder.** `New-Item -ItemType Directory -Force "$env:USERPROFILE\Claude"`.

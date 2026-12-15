@@ -38,7 +38,7 @@ setup() { load test_helper; cd "$REPO_ROOT"; export GROUNDCREW_NO_COLOR=1; expor
 @test "verify::run passes a complete claude-kit install, warning about schedule and fetch only" {
   d="$BATS_TEST_TMPDIR/dotclaude"; ws="$BATS_TEST_TMPDIR/ws"
   mkdir -p "$d/hooks" "$d/skill-scout" "$d/usage-review" "$ws"
-  touch "$d/hooks/session-context.py" "$d/hooks/weekly-offers.py" "$d/hooks/workspace-root.py" \
+  touch "$d/hooks/session-context.py" "$d/hooks/weekly-offers.py" "$d/hooks/workspace-root.py" "$d/hooks/context-meter.py" \
     "$d/skill-scout/skill_scout.py" "$d/usage-review/summarize.py" "$ws/CLAUDE.md"
   cp payload/claude/usage-review/weekly.sh "$d/usage-review/"
   run bash -c "source lib/log.sh; source lib/detect.sh; source VERIFY.sh;
