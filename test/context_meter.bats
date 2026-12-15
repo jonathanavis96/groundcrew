@@ -75,6 +75,45 @@ _prompt() {  # _prompt SESSION
   [ -n "$output" ]
 }
 
+@test "after /compact the warning comes back when the context grows past the line again" {
+  _turn 1000 260000 0          # band 2
+  run _prompt c1
+  [ -n "$output" ]
+  _turn 1000 40000 0           # compacted below the line
+  run _prompt c1
+  [ -z "$output" ]
+  _turn 1000 160000 0          # band 0 again: warn
+  run _prompt c1
+  [ -n "$output" ]
+}
+
+@test "a compaction that stays above the line lowers the band without warning" {
+  _turn 1000 260000 0          # band 2
+  run _prompt c2
+  [ -n "$output" ]
+  _turn 1000 180000 0          # compacted to band 0: no warning
+  run _prompt c2
+  [ -z "$output" ]
+  _turn 1000 210000 0          # band 1: warn
+  run _prompt c2
+  [ -n "$output" ]
+}
+
+@test "a newest reply bigger than the first read window is still found" {
+  _turn 1000 100000 0
+  python3 -c 'import json; print(json.dumps({"type":"assistant","message":{"content":[{"type":"text","text":"x"*700000}],"usage":{"input_tokens":1000,"cache_read_input_tokens":200000,"cache_creation_input_tokens":0}}}))' >> "$T"
+  run _prompt big
+  [ -n "$output" ]
+  [[ "$output" == *201k* ]]
+}
+
+@test "a non-ASCII digit in a threshold falls back to the default" {
+  _turn 1000 160000 0
+  GROUNDCREW_CONTEXT_WARN=² run _prompt u1
+  [ "$status" -eq 0 ]
+  [ -n "$output" ]
+}
+
 @test "thresholds come from the environment" {
   _turn 1000 60000 0
   GROUNDCREW_CONTEXT_WARN=50000 run _prompt s3

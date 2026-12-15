@@ -200,6 +200,15 @@ _ccg_prompt() {
   [[ "$output" != *'"decision": "block"'* ]]
 }
 
+@test "ccg: /help is allowed but does not reset the cold clock" {
+  _ccg_cold_state 250000 1000
+  run _ccg_prompt "/help"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *'"decision": "block"'* ]]
+  run _ccg_prompt "carry on"
+  [[ "$output" == *'"decision": "block"'* ]]
+}
+
 @test "webfetch guard reads an allowlist saved with a byte order mark" {
   mkdir -p "$HOME/.claude"
   printf '\xef\xbb\xbfexample.com\n' > "$HOME/.claude/webfetch-allow.txt"

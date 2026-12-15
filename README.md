@@ -143,7 +143,8 @@ and never overwrite a file without first copying it to
    exist, copy `settings-additions.json` there. If it does, back it up and merge
    the keys from `settings-additions.json` by hand, including
    `"autoMemoryEnabled": true` and the `SessionStart` entry with matcher
-   `startup`, the `statusLine` block, `model` and `effortLevel`. In every hook
+   `startup`, the `statusLine` block, `model` and `effortLevel` (keep the
+   user's own `model` if their plan has no Opus or they chose one). In every hook
    command, and in the `statusLine` command, replace `python3` with `<py>` and
    `~/.claude/...` with the absolute path written with forward slashes, e.g.
    `py -3 C:/Users/<name>/.claude/hooks/weekly-offers.py`.

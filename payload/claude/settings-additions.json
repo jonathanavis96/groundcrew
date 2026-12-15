@@ -17,6 +17,8 @@
     "high effort (/effort high) or another model (/model) when a job is",
     "genuinely hard, then go back. Avoid the long-context models (names ending",
     "in [1m]) as a default: they let one session grow past where it is cheap.",
+    "If your plan has no Opus, or you already chose a model on purpose, keep",
+    "your own \"model\" (\"sonnet\" is the cheaper everyday choice).",
     "",
     "statusLine and the UserPromptSubmit context-meter hook: the status line",
     "shows the model and how full the context is (for example \"context 172k of",

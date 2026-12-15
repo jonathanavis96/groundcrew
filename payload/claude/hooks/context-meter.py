@@ -32,7 +32,9 @@ import sys
 import time
 from pathlib import Path
 
-TAIL_BYTES = 512 * 1024
+# Read the transcript's tail; if the newest reply is bigger than that (a large
+# tool call), widen once so its usage line is not missed.
+TAIL_BYTES = (512 * 1024, 16 * 1024 * 1024)
 STATE_DAYS = 14
 
 
@@ -45,8 +47,11 @@ def claude_dir() -> Path:
 
 
 def env_int(name: str, default: int) -> int:
-    value = os.environ.get(name, "")
-    return int(value) if value.isdigit() and int(value) > 0 else default
+    try:
+        value = int(os.environ.get(name, ""))
+    except ValueError:
+        return default
+    return value if value > 0 else default
 
 
 def num(value: object) -> int:
@@ -71,14 +76,22 @@ def last_context(transcript: object) -> int:
     if not isinstance(transcript, str) or not transcript:
         return 0
     path = Path(transcript).expanduser()
-    try:
-        with open(path, "rb") as fh:
-            fh.seek(0, os.SEEK_END)
-            size = fh.tell()
-            fh.seek(max(0, size - TAIL_BYTES))
-            tail = fh.read().decode("utf-8", errors="replace")
-    except OSError:
-        return 0
+    for tail_bytes in TAIL_BYTES:
+        try:
+            with open(path, "rb") as fh:
+                fh.seek(0, os.SEEK_END)
+                size = fh.tell()
+                fh.seek(max(0, size - tail_bytes))
+                tail = fh.read().decode("utf-8", errors="replace")
+        except OSError:
+            return 0
+        found = newest_usage(tail)
+        if found or size <= tail_bytes:
+            return found
+    return 0
+
+
+def newest_usage(tail: str) -> int:
     for line in reversed(tail.splitlines()):
         if '"usage"' not in line:
             continue
@@ -162,23 +175,36 @@ def prompt_warning(payload: dict) -> dict | None:
     threshold = env_int("GROUNDCREW_CONTEXT_WARN", 150000)
     step = env_int("GROUNDCREW_CONTEXT_STEP", 50000)
     size = last_context(payload.get("transcript_path"))
-    if size < threshold:
-        return None
-    band = (size - threshold) // step
     session = str(payload.get("session_id") or "unknown")
     path = state_file(session)
-    try:
-        last = json.loads(path.read_text(encoding="utf-8")).get("band", -1)
-    except (OSError, ValueError, AttributeError):
-        last = -1
-    if isinstance(last, int) and band <= last:
+    if size < threshold:
+        # Below the line again (after /compact, say): forget the bands
+        # already warned about, so growing back past it warns again.
+        try:
+            path.unlink()
+        except OSError:
+            pass
         return None
+    band = (size - threshold) // step
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"band": band, "size": size}) + "\n", encoding="utf-8")
-        prune(path.parent)
-    except OSError:
-        pass
+        last = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        last = {}
+    last = last if isinstance(last, dict) else {}
+    last_band, last_size = last.get("band", -1), last.get("size", 0)
+    shrank = isinstance(last_size, int) and size < last_size
+    warn = not (isinstance(last_band, int) and band <= last_band)
+    if warn or shrank:
+        # A shrink that stays above the line (a compaction) lowers the band
+        # without a warning, so the next band up warns again.
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps({"band": band, "size": size}) + "\n", encoding="utf-8")
+            prune(path.parent)
+        except OSError:
+            pass
+    if not warn:
+        return None
     note = (
         f"This session's context is about {short(size)} tokens, and every message "
         "re-sends all of it. New task? Type /clear first. Same task? /compact keeps "

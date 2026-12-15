@@ -645,17 +645,22 @@ def hook_prompt() -> int:
 
     # Always allow control commands needed to escape/inspect the state.
     #
-    # These also reset the cold clock. Someone typing /compact is present, and
-    # /compact discards the old context rather than re-warming it, so the cost
-    # this guard prevents cannot apply. Leaving the reset to the PreCompact hook
-    # was not enough: when that hook did not fire, the very next prompt was
-    # blocked on an idle time from before a compaction that already happened.
+    # /compact and /clear also reset the cold clock: both discard the old
+    # context rather than re-warming it, so the cost this guard prevents cannot
+    # apply. Leaving the reset to the PreCompact hook was not enough: when that
+    # hook did not fire, the very next prompt was blocked on an idle time from
+    # before a compaction that already happened. Other control commands
+    # (/help, /hooks, ...) leave the clock alone, or typing one would unlock
+    # a cold, large session.
     if is_allowed_prompt(prompt, cfg):
-        now = utc_now()
-        update_session_state(data, extra={
-            "last_model_activity_at": iso(now),
-            "last_model_activity_ts": now,
-        })
+        if prompt.strip().split(" ", 1)[0] in ("/compact", "/clear"):
+            now = utc_now()
+            update_session_state(data, extra={
+                "last_model_activity_at": iso(now),
+                "last_model_activity_ts": now,
+            })
+        else:
+            update_session_state(data)
         return 0
 
     bypass_phrase = str(cfg.get("allow_bypass_phrase") or "")
